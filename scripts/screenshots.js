@@ -86,5 +86,26 @@ const name = (n) => path.join(outDir, `${prefix ? prefix + '-' : ''}${n}.png`);
     await settle('.status-strip.ok, .status-strip.bad');
     await shot('11-printable-passport');
   }
+  // Registry search on the public lookup page
+  await page.goto(`${BASE}/verify`);
+  await settle('#lookup:not(.hidden)');
+  await page.fill('#search-q', 'FL-2023-0901');
+  await page.click('#search-btn');
+  await settle('#search-results .plist a');
+  await shot('12-registry-search', false);
+  // Albanian interface (public page of the chair, regulator tab)
+  await page.goto(vurl(chair) + '&lang=sq');
+  await settle(VERDICT);
+  await page.click('[data-tab=regulator]');
+  await settle();
+  await shot('13-verify-albanian', false);
+  await page.evaluate(() => localStorage.setItem('op-lang', 'en'));
+  // Console sign-in page (fresh context, not signed in)
+  const anon = await browser.newPage({ viewport: { width, height: width < 600 ? 844 : 900 } });
+  await anon.goto(`${BASE}/login`);
+  await anon.waitForSelector('#login-form');
+  await anon.waitForTimeout(400);
+  await anon.screenshot({ path: name('14-console-login') });
+  console.log('  ' + name('14-console-login'));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

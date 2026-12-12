@@ -20,6 +20,8 @@ All companies, permits and certificate numbers in the demo data are fictional an
 | **Regulator view: expired certificate flagged** | **Tamper test: one changed value turns it red** |
 | ![Regulator checklist](docs/screenshots/06-verify-regulator.png) | ![Tamper test](docs/screenshots/08-tamper-red.png) |
 
+More in [docs/screenshots](docs/screenshots): [create form](docs/screenshots/03-create-form.png), [version history](docs/screenshots/02b-version-history.png), [recycler view](docs/screenshots/07-verify-recycler.png), [tamper test green](docs/screenshots/08a-tamper-green.png), [printable passport](docs/screenshots/11-printable-passport.png), [Registry search](docs/screenshots/12-registry-search.png), [Albanian interface](docs/screenshots/13-verify-albanian.png), [console sign-in](docs/screenshots/14-console-login.png).
+
 More screenshots in [docs/screenshots](docs/screenshots). Exactly what works and what doesn't: **[FEATURES.md](FEATURES.md)**.
 
 ---

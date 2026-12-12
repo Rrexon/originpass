@@ -186,7 +186,7 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
 - Accessibility basics: skip link, visible focus outlines, labels on every form field, `aria-live` for results and
   toasts, colour contrast of text checked at WCAG AA (4.5:1) on the console and verify pages with a script. No
   screen-reader testing was done.
-- `scripts/screenshots.js`: Playwright screenshots of every page (developer tool); output in `docs/screenshots`.
+- `scripts/screenshots.js`: Playwright screenshots of every page (developer tool, signs in with the `.env` credentials); 16 screenshots at 1440 px in `docs/screenshots`, including the Registry search, the Albanian interface and the sign-in page.
 - MIT licence (`LICENSE`).
 
 ## Partial / limitations
