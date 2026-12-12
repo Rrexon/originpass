@@ -26,47 +26,60 @@ const name = (n) => path.join(outDir, `${prefix ? prefix + '-' : ''}${n}.png`);
   const shot = async (n, full = true) => { await page.screenshot({ path: name(n), fullPage: full }); console.log('  ' + name(n)); };
   const settle = async (sel) => { if (sel) await page.waitForSelector(sel, { timeout: 20000 }); await page.waitForTimeout(400); };
 
-  // Manufacturer dashboard + passport detail
+  const VERDICT = '.verdict.ok, .verdict.bad, .verdict.warn';
+  // Manufacturer dashboard + passport detail (KPIs need the server-side on-chain check to finish)
   await page.goto(`${BASE}/?id=${encodeURIComponent(walnut)}`);
-  await settle('#d-versions tr td a');
+  await settle('#d-timeline li .node');
+  await page.waitForFunction(() => /\d/.test(document.querySelector('#k-verified').textContent), null, { timeout: 30000 });
+  await settle();
   await shot('01-manufacturer-dashboard', false);
   await shot('02-manufacturer-passport-full');
+  // Version history card
+  await page.$eval('#d-timeline', (el) => el.closest('.card').scrollIntoView());
+  await settle();
+  await shot('02b-version-history', false);
   // Create form
   await page.click('#btn-new');
   await page.click('#btn-fill');
-  await settle();
+  await settle('#materials .material');
+  await page.addStyleTag({ content: '.sticky-actions { position: static !important; }' }); // full-page capture only
   await shot('03-create-form');
   // Verify: buyer (top), regulator (chair), recycler
   await page.goto(vurl(walnut));
-  await settle('.trust.ok, .trust.bad');
+  await settle(VERDICT);
   await shot('04-verify-buyer', false);
   await shot('05-verify-full');
   await page.goto(vurl(chair));
-  await settle('.trust.ok, .trust.bad');
+  await settle(VERDICT);
   await page.click('[data-tab=regulator]');
   await settle();
-  await shot('06-verify-regulator');
+  await page.$eval('#roles', (el) => el.scrollIntoView());
+  await shot('06-verify-regulator', false);
   await page.click('[data-tab=recycler]');
   await settle();
-  await shot('07-verify-recycler');
-  // Tamper: red state
+  await shot('07-verify-recycler', false);
+  // Tamper: green, then red
   await page.goto(vurl(walnut));
-  await settle('.trust.ok, .trust.bad');
-  await page.waitForSelector('#t-result .trust.ok', { timeout: 20000 });
-  await page.$eval('#t-json', (ta) => { ta.value = ta.value.replace('"kgCO2e": 38.5', '"kgCO2e": 28.5'); ta.dispatchEvent(new Event('input')); });
-  await page.waitForSelector('#t-result .trust.bad', { timeout: 5000 });
+  await settle(VERDICT);
+  await page.waitForSelector('#t-result .result-box.ok', { timeout: 20000 });
   await page.$eval('#tamper', (el) => el.scrollIntoView());
+  await settle();
+  await shot('08a-tamper-green', false);
+  await page.$eval('#t-json', (ta) => { ta.value = ta.value.replace('"kgCO2e": 38.5', '"kgCO2e": 28.5'); ta.dispatchEvent(new Event('input')); });
+  await page.waitForSelector('#t-result .result-box.bad', { timeout: 5000 });
+  await page.$eval('#tamper', (el) => el.scrollIntoView());
+  await settle();
   await shot('08-tamper-red', false);
   // Lookup + error states
   await page.goto(`${BASE}/verify`);
   await settle('#lookup:not(.hidden)');
   await shot('09-verify-lookup');
   await page.goto(vurl('urn:tar:eip155.31337:0x1111111111111111111111111111111111111111'));
-  await settle('#load-error:not(.hidden)');
+  await settle('#load-error .notice');
   await shot('10-verify-not-found');
   if (fs.existsSync(path.join(__dirname, '..', 'public', 'print.html'))) {
     await page.goto(`${BASE}/print?id=${encodeURIComponent(walnut)}`);
-    await settle('.trust.ok, .trust.bad');
+    await settle('.status-strip.ok, .status-strip.bad');
     await shot('11-printable-passport');
   }
   await browser.close();

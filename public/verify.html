@@ -8,82 +8,81 @@
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="inner">
-      <a class="brand" href="/verify"><img src="/img/logo.svg" width="30" height="30" alt=""> OriginPass <small>Product passport</small></a>
-      <span class="spacer"></span>
-      <nav><a href="/">Manufacturer</a><a href="/verify" class="active">Verify</a></nav>
-    </div>
-  </header>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar" id="topbar"></header>
 
-  <main class="wrap">
+  <main id="main" class="wrap">
     <!-- No id: lookup -->
     <div class="card hidden" id="lookup">
-      <h1>Verify a product passport</h1>
-      <p class="muted">Scan the QR code on the product, or paste its TAR id.</p>
-      <form id="lookup-form" class="row" style="align-items:flex-end">
-        <label style="flex:1 1 420px">TAR id<input name="id" placeholder="urn:tar:eip155.31337:0x…" required></label>
-        <button class="btn primary" style="flex:0 0 auto;margin-bottom:10px">Verify</button>
+      <div class="eyebrow">Public verification</div>
+      <h1 style="margin:4px 0 6px">Verify a product passport</h1>
+      <p class="muted">Scan the QR code on the product, or paste its passport id. Your browser checks it against the blockchain itself.</p>
+      <form id="lookup-form" class="row" style="align-items:flex-end;margin-top:16px">
+        <label class="field" style="flex:1 1 420px;margin:0"><span>Passport (TAR) id</span><input name="id" placeholder="urn:tar:eip155.31337:0x…" required></label>
+        <button class="btn primary" style="flex:0 0 auto" id="lookup-btn"></button>
       </form>
-      <div id="lookup-list"></div>
+      <div id="lookup-list" style="margin-top:24px"></div>
     </div>
 
-    <div class="notice err hidden" id="load-error"></div>
+    <div id="load-error"></div>
 
-    <div id="passport" class="hidden">
-      <!-- Hero + trust banner -->
+    <div id="passport" class="stack hidden">
+      <!-- Hero: verification result -->
+      <section id="verdict" class="verdict pending" aria-live="polite" aria-label="Verification result"></section>
+
+      <!-- Product summary -->
       <div class="card">
-        <div class="hero">
-          <div>
-            <div class="muted small" id="h-pid"></div>
-            <h1 id="h-name"></h1>
-            <div class="muted" id="h-maker"></div>
+        <div class="product-head">
+          <div style="min-width:0">
+            <div class="eyebrow" id="h-pid"></div>
+            <h1 id="h-name" style="margin-top:4px"></h1>
+            <div class="muted" id="h-maker" style="margin-top:2px"></div>
             <div class="meta" id="h-meta"></div>
           </div>
-          <div class="cols-3" id="h-stats" style="min-width:min(100%,420px)"></div>
-        </div>
-        <div style="margin-top:16px" id="trust" class="trust pending">
-          <span class="ico"><span class="spinner"></span></span>
-          <span>Checking on-chain…<span class="sub">Canonicalising (JCS), hashing (SHA-256) and reading the smart contract</span></span>
+          <div class="facts" id="h-stats"></div>
         </div>
       </div>
 
-      <!-- Role tabs -->
+      <!-- Role views -->
       <div class="card" id="roles">
-        <div class="tabs" role="tablist">
-          <button data-tab="buyer" class="active">🛋️ Buyer</button>
-          <button data-tab="regulator">🏛️ Regulator <span class="badge" id="reg-score"></span></button>
-          <button data-tab="recycler">♻️ Recycler</button>
+        <div class="tabs" role="tablist" aria-label="View as">
+          <button role="tab" id="tab-buyer" aria-controls="pane-buyer" aria-selected="true" data-tab="buyer"></button>
+          <button role="tab" id="tab-regulator" aria-controls="pane-regulator" aria-selected="false" tabindex="-1" data-tab="regulator"></button>
+          <button role="tab" id="tab-recycler" aria-controls="pane-recycler" aria-selected="false" tabindex="-1" data-tab="recycler"></button>
         </div>
-        <div data-pane="buyer" id="pane-buyer"></div>
-        <div data-pane="regulator" id="pane-regulator" class="hidden"></div>
-        <div data-pane="recycler" id="pane-recycler" class="hidden"></div>
+        <div role="tabpanel" id="pane-buyer" aria-labelledby="tab-buyer" data-pane="buyer" tabindex="0"></div>
+        <div role="tabpanel" id="pane-regulator" aria-labelledby="tab-regulator" data-pane="regulator" class="hidden" tabindex="0"></div>
+        <div role="tabpanel" id="pane-recycler" aria-labelledby="tab-recycler" data-pane="recycler" class="hidden" tabindex="0"></div>
       </div>
       <div class="card hidden" id="generic">
         <h2>Record content</h2>
-        <p class="muted small">This TAR is not an OriginPass product passport (for example the passport profile). Its integrity is still verified below.</p>
-        <pre class="mono" id="generic-json" style="white-space:pre-wrap;max-height:420px;overflow:auto"></pre>
+        <p class="muted small">This record is not an OriginPass product passport (for example the passport profile). Its integrity is still verified below.</p>
+        <pre class="mono break" id="generic-json" style="white-space:pre-wrap;max-height:420px;overflow:auto;background:#f7f9fa;padding:12px;border-radius:10px"></pre>
       </div>
 
-      <!-- Per-version on-chain proof -->
-      <div class="card" id="proofs">
+      <!-- History with per-version proof -->
+      <div class="card" id="history">
         <div class="card-head">
-          <div>
-            <h2>On-chain proof, version by version</h2>
-            <p class="muted small" style="margin:0">Your browser fetched every version from the Registry, computed <b>SHA-256(JCS(passport))</b> itself and compared it with the checksum stored in this passport's smart contract (<span class="mono">getChecksum(version)</span>, read with <span class="mono">eth_call</span>).</p>
-          </div>
+          <div><h2>Passport history, version by version</h2><p class="muted small">Each version is checked separately against the checksum its smart contract holds.</p></div>
+          <span class="badge" id="v-summary"></span>
         </div>
-        <div class="notice hidden" id="chain-warning"></div>
-        <div id="vlist"></div>
-        <details>
-          <summary>Trust settings: which chain node to ask</summary>
-          <form id="rpc-form" class="row" style="align-items:flex-end;margin-top:10px">
-            <label style="flex:1 1 360px">Chain JSON-RPC endpoint
-              <input name="rpc" id="rpc-input" placeholder="/api/chain">
-            </label>
-            <button class="btn" style="flex:0 0 auto;margin-bottom:10px">Re-verify</button>
+        <div id="chain-warning"></div>
+        <ol class="tl" id="vlist"></ol>
+      </div>
+
+      <!-- How was this verified -->
+      <div class="card" id="how">
+        <div class="card-head">
+          <div><h2>How was this verified?</h2><p class="muted small">Everything below ran in your browser just now. Nobody, including OriginPass, can fake a green result without changing the blockchain.</p></div>
+        </div>
+        <div class="how" id="how-steps"></div>
+        <details style="margin-top:16px">
+          <summary>Trust settings: which blockchain node to ask</summary>
+          <form id="rpc-form" class="row" style="align-items:flex-end;margin-top:12px">
+            <label class="field" style="flex:1 1 360px;margin:0"><span>Chain JSON-RPC endpoint</span><input name="rpc" id="rpc-input" placeholder="/api/chain"></label>
+            <button class="btn" style="flex:0 0 auto" id="rpc-btn"></button>
           </form>
-          <p class="muted small">Default <span class="mono">/api/chain</span> is a read-only pass-through on this OriginPass server. To avoid trusting this server, point to a chain node you control (for this local demo: <span class="mono">http://localhost:8545</span>); the browser then calls it directly.</p>
+          <p class="muted small" style="margin-top:8px">Default <code class="mono">/api/chain</code> is a read-only pass-through on this OriginPass server. To avoid trusting this server, enter a node you control (for this local demo: <code class="mono">http://localhost:8545</code>); your browser then asks it directly.</p>
         </details>
       </div>
 
@@ -91,20 +90,24 @@
       <div class="card tamper" id="tamper">
         <div class="card-head">
           <div>
-            <h2>Tamper test: check any copy of the passport</h2>
-            <p class="muted small" style="margin:0">Paste or edit a passport JSON (for example a PDF/email copy you received). It is verified against the checksum on-chain. Formatting and key order do not matter (JCS); a single changed character does.</p>
-          </div>
-          <div class="tamper-controls">
-            <label>Compare with<select id="t-version"></select></label>
-            <button class="btn" id="t-reset" type="button">Reset to Registry copy</button>
+            <h2>Tamper test: check any copy of this passport</h2>
+            <p class="muted small">Paste or edit a copy (for example one received by email). It is checked against the on-chain checksum. Formatting and key order don't matter; one changed character does.</p>
           </div>
         </div>
-        <textarea id="t-json" spellcheck="false"></textarea>
-        <div class="result" id="t-result"></div>
+        <div class="row tight" style="margin-bottom:12px;align-items:flex-end">
+          <label class="field" style="margin:0"><span>Compare with</span><select id="t-version" style="width:auto;min-width:150px"></select></label>
+          <button class="btn accent" id="t-simulate" type="button"></button>
+          <button class="btn" id="t-format" type="button"></button>
+          <button class="btn" id="t-reset" type="button"></button>
+        </div>
+        <div class="tamper-grid">
+          <label style="display:block"><span class="sr-only">Passport JSON</span><textarea id="t-json" spellcheck="false"></textarea></label>
+          <div id="t-result" aria-live="polite"></div>
+        </div>
       </div>
     </div>
   </main>
-  <div class="footer">OriginPass proof of concept · data from the Compellio Registry API · checksums from the TAR smart contract · demo data is fictional</div>
+  <footer class="footer">OriginPass proof of concept · data from the Compellio Registry API · checksums from each passport's smart contract · demo data is fictional</footer>
   <script type="module" src="/js/verify.js"></script>
 </body>
 </html>

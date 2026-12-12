@@ -47,12 +47,18 @@ npm run seed
 npm start
 ```
 
+**Shortcut:** after `npm install`, `npm run demo` does steps 3, 4, 6 and 7 in one go. It runs setup if needed,
+starts Docker, waits for the Registry, seeds only if no demo passport exists yet (`npm run demo -- --reseed` forces
+a new seed), and starts the server.
+
 Open:
 
 | What | URL |
 |---|---|
 | Manufacturer console | http://localhost:3000 |
 | Public verify page | http://localhost:3000/verify (or scan a QR code) |
+| Demo passport (walnut table) | http://localhost:3000/demo |
+| Printable passport | "Print passport" on the console or the public page (`/print?id=…`) |
 | Registry API (Swagger) | http://localhost:8080/swagger |
 | Local block explorer (Otterscan) | http://localhost:5100 |
 
@@ -92,16 +98,19 @@ npm run seed -- --fresh     # --fresh also clears the local passport list
 
 ## Two-minute demo script
 
-1. **Manufacturer console** (`/`): click **+ New**, then **Fill example**, then **Register passport on the Registry**.
-   A TAR id, checksum and QR code appear (about 5 s, because the Registry deploys one smart contract per passport).
-2. **Record a lifecycle event**: choose *Shipped*, enter a destination, then click **Add event as new version**. Version 2 appears
-   in the version history.
-3. **Open public page**: green **Verified on-chain** banner. Switch **Buyer / Regulator / Recycler** tabs.
-   Open the seeded *Sharr Oak Lounge Chair*: the Regulator tab flags its expired flammability certificate.
-4. Scroll to **On-chain proof**: each version shows the hash computed in the browser next to the checksum read from the
-   contract with `eth_call getChecksum(n)`.
-5. **Tamper test**: change `"kgCO2e": 38.5` to `28.5`. The banner turns red at once. Change it back and it turns green again.
-   Reformatting the JSON or reordering keys keeps it green (JCS canonicalisation).
+1. **Manufacturer console** (`/`): the header shows passports, versions and how many are verified on-chain. Click
+   **New passport**, then **Fill example**, then **Register passport on the Registry**. A progress dialog runs for about
+   5 s (the Registry deploys one smart contract per passport), then the TAR id, checksum and QR code appear.
+2. **Record a lifecycle event**: choose *Shipped*, enter a destination, then click **Add event as new version**. Version 2
+   appears at the top of the passport history.
+3. **Public page**: the big green **Verified on-chain · N of N versions** banner. Switch **Buyer / Regulator / Recycler**.
+   Open the seeded *Sharr Oak Lounge Chair* (or use **Demo passport** for the walnut table): the chair's Regulator tab
+   flags its expired flammability certificate (10 of 11).
+4. **Passport history** and **How was this verified?**: each version shows a green check; "Technical proof" lists the
+   hash computed in the browser next to the checksum read from the contract with `eth_call getChecksum(n)`.
+5. **Tamper test**: click **Simulate tampering** (or change `"kgCO2e": 38.5` to `28.5` by hand). It turns red and shows
+   `carbonFootprint.kgCO2e 38.5 → 28.5` with both fingerprints. **Change formatting only** stays green (JCS); **Reset**
+   turns it green again.
 
 ---
 
@@ -213,10 +222,14 @@ lib/passport.js        passport document model and lifecycle events
 lib/service.js         create/update passports, ProductPassport profile TAR
 lib/demo-data.js       fictional demo passports (seed + "Fill example")
 lib/store.js           data/passports.json, data/profile.json
-public/                manufacturer.html, verify.html, css, js (verifier.js = browser-side verification)
+public/                manufacturer.html, verify.html, print.html, css, js
+public/js/verifier.js  browser-side verification (JCS, SHA-256, eth_call getChecksum)
+public/js/rules.js     regulator checklist, certificate validity, tamper diff (pure functions)
 scripts/setup.js       npm run setup (creates .env, reads the local Anvil test key)
 scripts/seed.js        npm run seed
 scripts/check-registry.js  npm run check
+scripts/demo.js        npm run demo (setup + docker compose up + seed if needed + start)
+scripts/screenshots.js Playwright screenshots of every page (developer tool)
 ```
 
 ### OriginPass server API
@@ -231,6 +244,8 @@ scripts/check-registry.js  npm run check
 | GET | `/api/qr/:id` | QR code (SVG) of the public verify URL |
 | POST | `/api/chain` | read-only JSON-RPC pass-through (`eth_call`, `eth_chainId`, …) |
 | GET | `/api/health` | Registry/chain reachability, queue length |
+| GET | `/api/stats` | dashboard numbers: server-side re-check of every version against the chain |
+| GET | `/demo` | redirect to the public page of the passport with the most versions |
 
 ### Security notes
 

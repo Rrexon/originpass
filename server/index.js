@@ -8,6 +8,7 @@ const { OriginPassService } = require('../lib/service');
 const store = require('../lib/store');
 const chain = require('../lib/chain');
 const { STATUSES, EVENT_TYPES } = require('../lib/passport');
+const { jcsHash } = require('../lib/jcs');
 
 const PORT = Number(process.env.PORT || 3000);
 const REGISTRY_URL = process.env.REGISTRY_URL || 'http://localhost:8080/api/v1/TAR';
@@ -22,6 +23,16 @@ app.use(express.json({ limit: '1mb' }));
 const PUB = path.join(__dirname, '..', 'public');
 app.get('/', (req, res) => res.sendFile(path.join(PUB, 'manufacturer.html')));
 app.get('/verify', (req, res) => res.sendFile(path.join(PUB, 'verify.html')));
+app.get('/print', (req, res) => res.sendFile(path.join(PUB, 'print.html')));
+// Demo helper: jump to the public page of the passport with the most versions (the seeded walnut table).
+app.get('/demo', (req, res) => {
+  const best = store.listPassports().slice().sort((a, b) => (b.version || 0) - (a.version || 0))[0];
+  res.redirect(best ? `/verify?id=${encodeURIComponent(best.id)}` : '/?empty=1');
+});
+// Self-hosted fonts (no internet needed during a demo).
+const NM = path.join(__dirname, '..', 'node_modules');
+app.use('/fonts/inter', express.static(path.join(NM, '@fontsource-variable', 'inter', 'files'), { maxAge: '7d' }));
+app.use('/fonts/mono', express.static(path.join(NM, '@fontsource-variable', 'jetbrains-mono', 'files'), { maxAge: '7d' }));
 // Same JCS implementation the server uses (npm "canonicalize", ESM build) is served to the browser.
 app.get('/vendor/canonicalize.js', (req, res) =>
   res.type('application/javascript').sendFile(path.join(__dirname, '..', 'node_modules', 'canonicalize', 'lib', 'canonicalize.js'))
@@ -56,6 +67,34 @@ app.get('/api/demo-input', (req, res) => res.json(require('../lib/demo-data').de
 
 // ---- Passports (manufacturer) ----
 app.get('/api/passports', (req, res) => res.json(store.listPassports().map((p) => ({ ...p, verifyUrl: verifyUrl(p.id) }))));
+
+// Dashboard numbers. "verified" is a server-side re-check of every version: SHA-256(JCS(data)) from the Registry
+// compared with getChecksum() read from each passport's contract. (The public page repeats this check in the browser.)
+app.get('/api/stats', wrap(async (req, res) => {
+  const items = store.listPassports();
+  const out = { passports: items.length, versions: 0, verifiedVersions: 0, mismatches: 0, unreachable: 0, perPassport: {} };
+  for (const p of items) {
+    const r = { versions: 0, verified: 0, ok: false };
+    try {
+      const versions = await svc.registry.getAllVersions(p.id);
+      const { address } = chain.parseTarId(p.id);
+      r.versions = versions.length;
+      for (const v of versions) {
+        const oc = await chain.getChecksumForRegistryVersion(CHAIN_RPC_URL, address, v.version);
+        if (oc.checksum === jcsHash(v.data)) r.verified++;
+      }
+      r.ok = r.verified === r.versions;
+      out.versions += r.versions;
+      out.verifiedVersions += r.verified;
+      out.mismatches += r.versions - r.verified;
+    } catch (e) {
+      r.error = e.message;
+      out.unreachable++;
+    }
+    out.perPassport[p.id] = r;
+  }
+  res.json(out);
+}));
 
 app.post('/api/passports', wrap(async (req, res) => {
   const tar = await svc.createPassport(req.body || {});

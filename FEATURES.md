@@ -16,19 +16,42 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
 - **TAR profile:** a `ProductPassport` profile is registered as its own TAR on first use. Every passport points to it
   via `@context`.
 
-### Manufacturer view (`/`)
-- Form for product, batch/serial, manufacturer, country of origin, materials (species, share, origin, harvest
+### Manufacturer console (`/`)
+- **Dashboard header:** passports issued, versions recorded, versions verified on-chain, Registry and chain health and
+  the registration queue. "Verified" is a server-side re-check (`GET /api/stats`): for every version of every listed
+  passport, SHA-256(JCS(data)) from the Registry is compared with `getChecksum` read from its contract. While the
+  Registry is down the numbers show "—".
+- **Passport list** with lifecycle-status badge, version number and an on-chain badge per passport
+  ("on-chain", "mismatch" or "unreachable", from the same server-side check).
+- Form grouped into 6 numbered sections. Form for product, batch/serial, manufacturer, country of origin, materials (species, share, origin, harvest
   geolocation, recyclable, up to 2 legality documents per material), certificates (type, issuer, number, issued, expiry,
   scope), EUDR due-diligence reference, HS code, substances of concern, carbon footprint, repair, spare parts,
   disassembly steps and recycling instructions.
 - "Fill example" button loads fictional demo data.
-- After registration it shows the TAR id, version, checksum, profile id, and a **QR code** linking to the public verify page.
+- **Inline validation** before anything is sent: required product and manufacturer names, certificate expiry after
+  issue date, material shares must add up to 100 % (a live composition meter shows the sum). Legality-document fields
+  appear only for materials with a wood species (or with documents already filled in).
+- **Registration progress dialog** with three steps (canonicalise, Registry deploys the contract, checksum anchored)
+  while the 4–5 s POST runs, then links to the passport and its public page. The steps are a fixed description of
+  what the server does; they are advanced by timers and by the response, not by live progress events from the Registry.
+- **Toasts** for success and errors, and **friendly error messages** (Registry unreachable, contract deployment failed,
+  unknown id) with the fix (for example `docker compose up -d`). A banner appears when the Registry or chain is down.
+- Passport detail: TAR id, latest version, checksum, contract address (with explorer link), profile id, each with a
+  copy button, and a **QR code** linking to the public verify page.
 - Passport list, kept in `data/passports.json` on the server.
-- **Lifecycle events** as new versions: new certificate, shipped, repaired, status change, recycled, note.
-- **Version history** table with timestamp, event, status, checksum and a link to verify each version.
+- **Lifecycle events** as new versions: new certificate, shipped, repaired, status change, recycled, note
+  (segmented selector; certificate type and note text are validated).
+- **Version history** as a timeline, newest first: event, version, status, timestamp, short checksum and a link that
+  opens the public page focused on that version (`/verify?id=…&v=n`).
+- Empty state when no passports exist.
 - Health indicators for the Registry API and the chain, plus a count of queued registrations.
 
 ### Public verify page (`/verify?id=…`)
+- **Verification result first:** a large banner, green "Verified on-chain · N of N versions match", red "Does NOT
+  match the blockchain", or amber "Could not reach the blockchain", with the time of the check, the contract and the
+  chain id.
+- Product summary: name, manufacturer, status, origin, last update, carbon footprint, valid certificates, version count.
+- Role tabs are keyboard accessible (arrow keys, Home, End) with proper tab roles.
 - **Buyer tab:** origin, manufacturer, product data, materials with origin, certificates with validity badges, carbon
   footprint, lifecycle timeline.
 - **Regulator tab:** 11-point checklist: identity, country of origin, has certificates, all certificates valid today,
@@ -36,10 +59,13 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
   carbon footprint, repair/recycling info, all versions verified on-chain. Also a table of all documents on record.
 - **Recycler tab:** material breakdown (bar and table with share, approximate kg, recyclable), recyclable share,
   disassembly steps, substances of concern, recycling and repair instructions, current status.
-- **Per-version on-chain verification, done in the browser:** JCS (same `canonicalize` library), SHA-256 (WebCrypto,
+- **Version timeline with per-version proof**, done in the browser: JCS (same `canonicalize` library), SHA-256 (WebCrypto,
   or a built-in JS fallback on non-secure origins, tested to give identical results), and `eth_call getChecksum(n-1)` built and
-  decoded in the browser. Shows green "Verified on-chain" or red "Does NOT match" per version and overall, and lists
-  the computed hash, the on-chain checksum and the Registry-reported checksum side by side.
+  decoded in the browser. Shows green "Verified on-chain" or red "Does NOT match" per version and overall. An expandable
+  "Technical proof" per version lists the computed hash, the on-chain checksum, the Registry-reported checksum, the
+  exact Registry request, contract call and calldata.
+- **"How was this verified?"** panel: the four steps (fetch, canonicalise, hash, compare with the contract) in plain
+  language, with the technical detail under each.
 - Extra checks: the RPC chain id must equal the TAR's chain id, and `totalVersions()` on-chain must equal the number of versions
   the Registry returned (a warning appears if the Registry withholds versions).
 - **Trust settings:** the reader can replace the default RPC pass-through with their own node URL (tested with
@@ -52,15 +78,35 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
 - Editable JSON box on the verify page, prefilled with the Registry copy of the selected version. It re-verifies
   against the on-chain checksum on every keystroke. Changing one character turns it red, and reformatting or
   reordering keys keeps it green. Invalid JSON is reported.
+- **Before/after:** when red, it lists which fields differ from the Registry copy (for example
+  `carbonFootprint.kgCO2e 38.5 → 28.5`) and shows both fingerprints (on-chain and of the edited copy).
+- One-click buttons: **Simulate tampering** (lowers the carbon footprint by 10 kg), **Change formatting only**
+  (reverses key order and spacing: stays green), **Reset**.
+
+### Printable passport (`/print?id=…`)
+- One A4 sheet: product, materials with legality documents, certificates with validity, repair, disassembly, recycling,
+  history, QR code, TAR id and checksum. It re-verifies the latest version on-chain when opened and prints the result
+  (green or red strip). "Print / Save as PDF" uses the browser's print dialog; there is no server-side PDF generator.
+  Checked with Chrome's print rendering (A4).
 
 ### Seed and tooling
 - `npm run seed` registers 3 fictional passports (plus the profile TAR on a fresh Registry): walnut table (5 versions: issued → certificate added → shipped → in use →
   repaired), oak lounge chair (2 versions, one **expired** certificate so the regulator check fails), chestnut bookshelf
   (3 versions, ending in recycled). It uses the running server's API (shared queue) if the server is up, otherwise it
   talks to the Registry directly. `--fresh` clears the local list, and stale entries are pruned automatically.
+- `npm run demo`: one command that runs setup if needed, `docker compose up -d`, waits for the chain and Registry,
+  seeds only if no listed passport is readable in the Registry (`--reseed` forces it), then starts the server (or
+  reports that it is already running) and prints the URLs. Stops with a clear message if Docker is not running.
+- `/demo` (also "Demo passport" in the header) redirects to the public page of the listed passport with the most
+  versions (the walnut table after seeding).
 - `npm run setup`: creates `.env` and copies the local Anvil test key from the container log, so no key is in the repo.
 - `npm run check`: end-to-end check (POST, PUT, versions, hash compare with Registry and chain).
-- Responsive layout for phones (verify page tested in a 375 px mobile emulation).
+- Responsive layout for phones: console, verify and print pages checked at 390 px wide (no horizontal scrolling).
+- Self-hosted fonts (Inter, JetBrains Mono from npm), so the pages look the same without internet.
+- Accessibility basics: skip link, visible focus outlines, labels on every form field, `aria-live` for results and
+  toasts, colour contrast of text checked at WCAG AA (4.5:1) on the console and verify pages with a script. No
+  screen-reader testing was done.
+- `scripts/screenshots.js`: Playwright screenshots of every page (developer tool).
 
 ## Partial / limitations
 
