@@ -76,7 +76,7 @@ async function pruneStale(svc) {
     }
     console.log(`    verify: ${(process.env.PUBLIC_BASE_URL || SERVER).replace(/\/+$/, '')}/verify?id=${encodeURIComponent(tar.id)}\n`);
   }
-  console.log('Done. Start the app with: npm start  (or refresh it if it is already running)');
+  console.log(process.env.OP_FROM_DEMO ? 'Done.' : 'Done. Start the app with: npm start  (or refresh it if it is already running)');
 })().catch((e) => {
   console.error('\nSeed failed:', e.message);
   if (/Contract deployment failed/i.test(e.message)) console.error('The Registry cannot reach the chain or its wallet has no funds. Check: docker compose ps / docker compose logs registry-api');

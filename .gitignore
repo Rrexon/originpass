@@ -6,3 +6,8 @@ data/*.tmp
 *.log
 .DS_Store
 Thumbs.db
+
+# test / tooling output
+test-results/
+playwright-report/
+coverage/

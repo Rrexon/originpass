@@ -89,6 +89,31 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
   (green or red strip). "Print / Save as PDF" uses the browser's print dialog; there is no server-side PDF generator.
   Checked with Chrome's print rendering (A4).
 
+### Tests
+- `npm test`: 27 unit tests with `node:test` (no Docker needed):
+  - SHA-256 against FIPS 180-2 vectors; JCS against the RFC 8785 example and key-sorting rules; unrepresentable values
+    rejected;
+  - hash independent of key order and formatting; changed values, array order or one character change the hash;
+  - a **real Registry response** (`test/fixtures/registry-record.json`, a demo passport version) whose
+    SHA-256(JCS(data)) must equal the checksum the Registry computed;
+  - the **browser verifier** (`public/js/verifier.js`): pure-JS SHA-256 equals `node:crypto` on vectors and 200
+    random inputs, browser JCS/hash equal the Node result, TAR id parsing, `getChecksum(version - 1)` calldata;
+  - regulator checklist on the demo passports (table and shelf 11/11; chair fails only on the expired certificate),
+    composition not 100 % (warning), missing legality documents, no certificates, certificate-expiry day boundaries,
+    tamper diff;
+  - lifecycle events (status changes, previous version not mutated, invalid events rejected with 400);
+  - registration queue with a stubbed `fetch`: never two requests at once, submission order kept, a failure does not
+    block later ones, JCS request bodies, clear error when the Registry is unreachable. (Checked that the test fails
+    when the queue is bypassed.)
+- `npm run check`: end-to-end against the running Registry and chain (unchanged).
+- **Fresh-clone test:** the repository was cloned into an empty folder (with no `.env` or `node_modules`), and
+  `npm install` + `npm run demo` were run with new Docker volumes. Setup, Registry start, seeding and the server
+  worked without manual steps, and `npm test`, `npm run check` and a 17-step browser test (create, event, verify,
+  keyboard tabs, tamper, error states) passed on that instance. Done on Windows 11 with Docker Desktop and Node.js 26
+  only.
+- `npm audit`: 0 vulnerabilities. `ws` (pulled in by `ethers`, which OriginPass uses only to encode contract
+  calls) is pinned to a fixed release through `overrides` in `package.json`.
+
 ### Seed and tooling
 - `npm run seed` registers 3 fictional passports (plus the profile TAR on a fresh Registry): walnut table (5 versions: issued → certificate added → shipped → in use →
   repaired), oak lounge chair (2 versions, one **expired** certificate so the regulator check fails), chestnut bookshelf
@@ -106,7 +131,8 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
 - Accessibility basics: skip link, visible focus outlines, labels on every form field, `aria-live` for results and
   toasts, colour contrast of text checked at WCAG AA (4.5:1) on the console and verify pages with a script. No
   screen-reader testing was done.
-- `scripts/screenshots.js`: Playwright screenshots of every page (developer tool).
+- `scripts/screenshots.js`: Playwright screenshots of every page (developer tool); output in `docs/screenshots`.
+- MIT licence (`LICENSE`).
 
 ## Partial / limitations
 
@@ -140,4 +166,3 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
 - Editing base passport fields after issue (only lifecycle events), deleting or archiving passports.
 - Search (the Registry's `POST /TAR/find` is not used), multiple languages, GS1 Digital Link QR format.
 - Integration with the EU DPP registry, EUDR information system, or certification bodies.
-- Automated unit-test suite (testing was done with `npm run check`, the seed script and manual browser tests).

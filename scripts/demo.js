@@ -47,6 +47,7 @@ async function waitFor(name, fn, seconds = 120) {
   await waitFor('Registry API', async () => (await fetch(REGISTRY_URL.replace(/\/api\/v1\/TAR$/, '') + '/swagger/v1/swagger.json')).ok);
 
   step(4, 'Demo passports');
+  process.env.OP_FROM_DEMO = '1';
   const store = require('../lib/store');
   let readable = 0;
   for (const p of store.listPassports()) {

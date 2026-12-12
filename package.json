@@ -9,6 +9,7 @@
     "demo": "node scripts/demo.js",
     "start": "node server/index.js",
     "seed": "node scripts/seed.js",
+    "test": "node --test \"test/*.test.*\"",
     "check": "node scripts/check-registry.js"
   },
   "engines": {
@@ -26,5 +27,8 @@
   },
   "devDependencies": {
     "playwright": "^1.66.0"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
   }
 }

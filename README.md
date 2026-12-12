@@ -1,191 +1,172 @@
 # OriginPass: Digital Product Passports for Kosovo manufacturers
 
+**A product passport anyone can check against the blockchain, issued by a small Kosovo workshop in under a minute.**
+
+Kosovo furniture workshops exporting to the EU now have to prove where their timber comes from (EU Deforestation
+Regulation), and Digital Product Passports are coming under the Ecodesign for Sustainable Products Regulation. OriginPass
+lets a manufacturer issue a passport for each product (origin, materials and timber legality documents, certificates,
+carbon footprint, repair and recycling instructions) and record its life: certified, shipped, repaired, recycled.
+Each passport and each update is a **Token Asset Record** on the **Compellio Registry API**, anchored by a checksum
+in its own smart contract. A buyer, regulator or recycler scans the QR code on the product, sees the data that
+matters to them, and **their own browser checks every version against the blockchain**.
+
 Proof of concept for the **BlockJump Open Innovation Challenge 2: Digital Product Passports**.
+All companies, permits and certificate numbers in the demo data are fictional and marked "(demo)".
 
-OriginPass lets a Kosovo manufacturer (example: a solid-wood furniture workshop exporting to the EU) issue a
-**Digital Product Passport** for each product and keep it up to date over the product's life. Every passport and
-every lifecycle update is registered through the **Compellio Registry API** as a Token Asset Record (TAR). A buyer,
-regulator or recycler scans the QR code on the product, sees the slice of data that matters to them, and their
-browser checks each version against the checksum stored in the passport's smart contract.
+| Manufacturer console | Public page: verified on-chain |
+|---|---|
+| ![Manufacturer console](docs/screenshots/01-manufacturer-dashboard.png) | ![Verify page](docs/screenshots/04-verify-buyer.png) |
+| **Regulator view: expired certificate flagged** | **Tamper test: one changed value turns it red** |
+| ![Regulator checklist](docs/screenshots/06-verify-regulator.png) | ![Tamper test](docs/screenshots/08-tamper-red.png) |
 
-> All companies, permits and certificate numbers in the demo data are fictional and marked "(demo)".
+More screenshots in [docs/screenshots](docs/screenshots). Exactly what works and what doesn't: **[FEATURES.md](FEATURES.md)**.
 
 ---
 
-## Run it from scratch
+## Quick start
 
-Tested on Windows 11 with Git Bash, Docker Desktop and Node.js 26. Any OS with Docker and Node.js 18+ should work.
-
-**Prerequisites:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running),
-[Node.js 18+](https://nodejs.org/), Git. Ports **3000, 8080, 8545 and 5100** must be free.
+You need **Docker Desktop** (running), **Node.js 18 or newer** and **Git**. Ports **3000, 8080, 8545 and 5100**
+must be free. Tested on Windows 11 with Git Bash, Docker Desktop and Node.js 26; the same commands work in PowerShell,
+macOS and Linux.
 
 ```bash
-# 1. Get the code
-git clone <this repository> originpass
+git clone https://github.com/Rrexon/originpass.git
 cd originpass
-
-# 2. Install dependencies
 npm install
-
-# 3. Create your local config: copies .env.example to .env (git-ignored), starts the local Anvil chain
-#    and copies its test account #0 key from the Anvil startup log into .env. No key is stored in the repo.
-npm run setup
-#    First run downloads the Docker images (about 1 GB in total for all three services).
-
-# 4. Start the Compellio Registry API + local test chain + block explorer
-docker compose up -d
-#    Wait until http://localhost:8080/swagger opens (a few seconds).
-
-# 5. (Optional) sanity check against the real Registry and chain:
-#    POST, PUT, GET versions, recompute SHA-256(JCS) and compare with getChecksum() on-chain
-npm run check
-
-# 6. Register 3 demo passports (one with 5 versions)
-npm run seed
-
-# 7. Start OriginPass
-npm start
+npm run demo
 ```
 
-**Shortcut:** after `npm install`, `npm run demo` does steps 3, 4, 6 and 7 in one go. It runs setup if needed,
-starts Docker, waits for the Registry, seeds only if no demo passport exists yet (`npm run demo -- --reseed` forces
-a new seed), and starts the server.
+`npm run demo` does everything else: creates `.env`, starts the Registry stack with Docker, waits until it answers,
+registers three demo passports (only the first time), and starts the app. The first run downloads about 1 GB of
+Docker images. Then open **http://localhost:3000**.
 
-Open:
+### Step by step (what `npm run demo` does)
 
-| What | URL |
+```bash
+npm install            # 1. dependencies
+
+npm run setup          # 2. creates .env from .env.example (git-ignored), starts the local Anvil chain and copies
+                       #    its test account #0 key from the Anvil startup log into .env. No key is in the repo.
+
+docker compose up -d   # 3. Compellio Registry API (:8080) + local test chain (:8545) + block explorer (:5100).
+                       #    Ready when http://localhost:8080/swagger opens.
+
+npm run check          # 4. optional: end-to-end check against the real Registry and chain (POST, PUT, versions,
+                       #    SHA-256(JCS) compared with the Registry checksum and getChecksum() on-chain)
+
+npm run seed           # 5. registers 3 demo passports (one with 5 versions), about 30 s
+
+npm start              # 6. starts OriginPass on http://localhost:3000
+```
+
+| Open | URL |
 |---|---|
 | Manufacturer console | http://localhost:3000 |
-| Public verify page | http://localhost:3000/verify (or scan a QR code) |
-| Demo passport (walnut table) | http://localhost:3000/demo |
-| Printable passport | "Print passport" on the console or the public page (`/print?id=…`) |
+| Demo passport (public page of the walnut table) | http://localhost:3000/demo |
+| Public verify page / lookup | http://localhost:3000/verify |
+| Printable passport | "Print passport" on the console or public page (`/print?id=…`) |
 | Registry API (Swagger) | http://localhost:8080/swagger |
 | Local block explorer (Otterscan) | http://localhost:5100 |
 
-### Scanning the QR code with a phone
-
-QR codes point to `PUBLIC_BASE_URL`. By default that is `http://localhost:3000`, which only works on the laptop.
-To scan with a phone on the same Wi-Fi:
-
-1. Find the laptop's LAN IP: `ipconfig` (look for "IPv4 Address", e.g. `192.168.1.20`).
-2. In `.env` set `PUBLIC_BASE_URL=http://192.168.1.20:3000` and restart `npm start`.
-3. Allow Node.js through the Windows firewall when asked (private networks).
-
-The phone reaches the chain through the OriginPass server's read-only RPC pass-through, so nothing else needs exposing.
-Over plain `http://<LAN-IP>` the browser has no WebCrypto, so the page uses its built-in pure-JS SHA-256 instead
-(same result; tested against WebCrypto).
-
-### Reset everything
+### Tests
 
 ```bash
-docker compose down -v      # deletes chain state and Registry data
-docker compose up -d
-npm run seed -- --fresh     # --fresh also clears the local passport list
-# then (re)start the app: npm start   (stop a running one first, it caches the profile id)
+npm test        # 27 unit tests, no Docker needed (node:test)
+npm run check   # end-to-end against the running Registry and chain
 ```
 
-### Troubleshooting
-
-| Symptom | Cause / fix |
-|---|---|
-| `Run npm run setup first` when running docker compose | `.env` is missing or its `REGISTRY_PRIVATE_KEY` is empty: run `npm run setup`. (Manual alternative in Git Bash: `cp .env.example .env`, then `REGISTRY_PRIVATE_KEY=x docker compose up -d ethereum`, then copy key (0) under *Private Keys* in `docker compose logs ethereum` into `.env`.) |
-| `Contract deployment failed` | The Registry cannot reach the chain or the wallet has no funds. Check `docker compose ps`; restart with `docker compose restart`. |
-| `Registry API unreachable` | `docker compose up -d` not running yet, or still starting: wait for http://localhost:8080/swagger. |
-| Passport list shows items that fail to load | Chain/Registry volumes were reset but `data/passports.json` was not. Run `npm run seed -- --fresh`. |
-| Port already in use | Change the left side of the port mapping in `docker-compose.yml` and the matching URL in `.env`. |
+`npm test` covers JCS and SHA-256 against published vectors (RFC 8785, FIPS 180-2), key-order independence, tamper
+detection, a real Registry response saved as a fixture (our hash must equal the checksum the Registry computed), the
+browser verifier's pure-JS SHA-256 and `getChecksum` calldata, the regulator checklist (expired certificate,
+composition not 100 %, missing legality documents), lifecycle events and the one-at-a-time registration queue.
 
 ---
 
-## Two-minute demo script
+## Two-minute demo
 
-1. **Manufacturer console** (`/`): the header shows passports, versions and how many are verified on-chain. Click
-   **New passport**, then **Fill example**, then **Register passport on the Registry**. A progress dialog runs for about
-   5 s (the Registry deploys one smart contract per passport), then the TAR id, checksum and QR code appear.
-2. **Record a lifecycle event**: choose *Shipped*, enter a destination, then click **Add event as new version**. Version 2
-   appears at the top of the passport history.
-3. **Public page**: the big green **Verified on-chain · N of N versions** banner. Switch **Buyer / Regulator / Recycler**.
-   Open the seeded *Sharr Oak Lounge Chair* (or use **Demo passport** for the walnut table): the chair's Regulator tab
-   flags its expired flammability certificate (10 of 11).
-4. **Passport history** and **How was this verified?**: each version shows a green check; "Technical proof" lists the
+1. **Console** (`/`): the header shows passports, versions and how many are verified on-chain. Click
+   **New passport → Fill example → Register passport on the Registry**. A progress dialog runs for about 5 s (the
+   Registry deploys one smart contract per passport); then the TAR id, checksum and QR code appear.
+2. **Record a lifecycle event**: choose *Shipped*, enter a destination, **Add event as new version**. Version 2 appears
+   at the top of the passport history.
+3. **Public page** (*Public page* button, or **Demo passport** in the header): the green **Verified on-chain · N of N
+   versions** banner. Switch **Buyer / Regulator / Recycler**. The *Sharr Oak Lounge Chair* shows **10 of 11** on the
+   Regulator tab because its flammability certificate has expired.
+4. **How was this verified?** and the **passport history**: every version has its own check; *Technical proof* shows the
    hash computed in the browser next to the checksum read from the contract with `eth_call getChecksum(n)`.
-5. **Tamper test**: click **Simulate tampering** (or change `"kgCO2e": 38.5` to `28.5` by hand). It turns red and shows
-   `carbonFootprint.kgCO2e 38.5 → 28.5` with both fingerprints. **Change formatting only** stays green (JCS); **Reset**
+5. **Tamper test**: **Simulate tampering** (or change `"kgCO2e": 38.5` to `28.5` by hand). It turns red and shows
+   `carbonFootprint.kgCO2e 38.5 → 28.5` with both fingerprints. **Change formatting only** stays green; **Reset**
    turns it green again.
 
 ---
 
 ## Architecture
 
+```mermaid
+flowchart LR
+  subgraph Browsers
+    M["Manufacturer console<br/>form · events · QR"]
+    R["Buyer / regulator / recycler<br/>verify page: JCS + SHA-256 + eth_call<br/>(runs in the reader's browser)"]
+  end
+  subgraph S["OriginPass server · Node.js/Express :3000"]
+    API["/api/passports<br/>registration queue<br/>(one at a time)"]
+    RPC["/api/chain<br/>read-only RPC pass-through"]
+    QR["/api/qr/:id"]
+    DB[("data/passports.json<br/>list of TAR ids")]
+  end
+  REG["Compellio Registry API<br/>DCAP.Web in Docker :8080"]
+  CH[("Local EVM chain<br/>Anvil, chain id 31337 :8545<br/>one TAR contract per passport")]
+
+  M -- REST --> API
+  API -- "POST / PUT / GET /api/v1/TAR<br/>(JCS body)" --> REG
+  REG -- "deploy contract / push(checksum)" --> CH
+  R -- "GET versions" --> API
+  R -- "eth_call getChecksum(n)" --> RPC --> CH
+  R -. "optional: reader's own node" .-> CH
+  API --- DB
 ```
- Manufacturer browser                Buyer / regulator / recycler browser (phone via QR)
- ┌────────────────────┐              ┌──────────────────────────────────────────────────┐
- │ manufacturer.html  │              │ verify.html                                      │
- │  form, events, QR  │              │  role tabs · JCS + SHA-256 in browser · eth_call │
- └─────────┬──────────┘              └───────┬───────────────────────────┬──────────────┘
-           │ REST (same origin)              │ GET versions              │ JSON-RPC (read-only)
-           ▼                                 ▼                           ▼
- ┌──────────────────────────────────────────────────────────────────────────────────────┐
- │ OriginPass server (Node.js / Express, :3000)                                         │
- │  /api/passports ... -> one-at-a-time registration queue -> Registry REST             │
- │  /api/chain        -> read-only pass-through (eth_call, eth_chainId ...)             │
- │  /api/qr/:id       -> QR SVG of the public verify URL                                │
- │  data/passports.json (which TARs this manufacturer created; content lives in TARs)   │
- └───────────┬───────────────────────────────────────────────────────────┬──────────────┘
-             │ POST/PUT/GET /api/v1/TAR (JCS body)                       │ eth_call
-             ▼                                                           ▼
- ┌───────────────────────────────┐   deploys TAR contract / push()   ┌──────────────────┐
- │ Compellio Registry API        │ ────────────────────────────────▶ │ Anvil test chain │
- │ (DCAP.Web, Docker, :8080)     │                                   │ chain id 31337   │
- └───────────────────────────────┘                                   │ :8545            │
-                                                                     └──────────────────┘
-```
 
-**How a passport is created.** The manufacturer form is turned into a passport document (`lib/passport.js`) and
-`POST /api/v1/TAR` is called. The Registry stores the JSON, computes its SHA-256 and **deploys a TAR smart contract**
-holding that checksum. The TAR id is `urn:tar:eip155.31337:<contract address>`. OriginPass keeps the id in
-`data/passports.json` and renders a QR code to `/verify?id=<TAR id>`.
+**Create.** The form becomes a passport document (`lib/passport.js`) and goes to `POST /api/v1/TAR`. The Registry
+stores it, computes its SHA-256 and **deploys a TAR smart contract** holding that checksum. The id is
+`urn:tar:eip155.31337:<contract address>`. OriginPass keeps the id and draws a QR code to `/verify?id=<TAR id>`.
 
-**How it is updated.** A lifecycle event (new certificate, shipped, repaired, status change, recycled, note) is
-applied to the latest version, giving a complete new document. That document goes to `PUT /api/v1/TAR/{id}`, and the Registry calls
-`push(checksum)` on the same contract. Older versions stay readable through `GET /api/v1/TAR/version/{id}:{n}`.
+**Update.** A lifecycle event (new certificate, shipped, repaired, status change, recycled, note) is applied to the
+latest version, giving a complete new document, sent with `PUT /api/v1/TAR/{id}`. The Registry calls `push(checksum)`
+on the same contract. Earlier versions stay readable through `GET /api/v1/TAR/version/{id}:{n}`.
 
-**How a reader trusts it** (`public/js/verifier.js`, runs in the reader's browser):
+**Verify** (`public/js/verifier.js`, in the reader's browser):
+1. fetch every version from the Registry;
+2. canonicalise each with JCS (RFC 8785), using the same `canonicalize` library as the server;
+3. SHA-256 with WebCrypto (or the built-in JS fallback on plain-http LAN addresses);
+4. read the checksum **from the smart contract itself**: `eth_call getChecksum(uint256)` (selector `0x4c9c2757`);
+5. green only if equal. It also checks that `totalVersions()` on-chain equals the number of versions the Registry
+   returned (withheld versions are reported) and that the RPC endpoint is on the TAR's chain.
 
-1. Fetch every version from the Registry.
-2. Canonicalise each with JCS (RFC 8785), using the same `canonicalize` npm library the server uses.
-3. Compute SHA-256 with WebCrypto, or the built-in JS fallback.
-4. Read the checksum **from the smart contract itself**: `eth_call` of `getChecksum(uint256)` (selector `0x4c9c2757`),
-   built and decoded in the browser.
-5. Green only if they are equal. The page also compares `totalVersions()` on-chain with the number of versions the
-   Registry returned, so it can tell if newer versions are being withheld, and checks the RPC endpoint is on the
-   TAR's chain.
+By default the browser reaches the chain through the server's read-only pass-through. Under **Trust settings** a reader
+can enter their own node; the browser then asks it directly, without trusting the OriginPass server.
 
-By default the browser reaches the chain through the OriginPass read-only pass-through. Under **Trust settings** a
-reader can enter their own node (e.g. `http://localhost:8545`), and the browser then asks that node directly
-without trusting the OriginPass server.
-
-### Facts confirmed against the real Registry (not assumptions)
+### Facts confirmed against the real Registry
 
 Read from the DCAP.Web source (`RestApi/Models/V1/TAR.cs`, `Contracts/`) and confirmed with `npm run check`:
 
-* **POST/PUT response:** `{ id, receipt, data, checksum, version, _sdHashes }`, checksum as upper-case hex.
+* **POST/PUT response:** `{ id, receipt, data, checksum, version, _sdHashes }`, checksum in upper-case hex.
 * **The Registry hashes the raw request text**, not a canonical form: `SHA-256(tar.Data.RootElement.ToString())`.
-  The same JSON with different whitespace gets a different checksum. OriginPass therefore **always sends the JCS
-  string as the request body**, so `SHA-256(JCS(data))` = Registry checksum = on-chain checksum.
-* **Version numbering:** the Registry counts versions from 1, while the contract stores them from index 0:
-  `getChecksum(0)` is Registry version 1, and `getChecksum(totalVersions())` reverts with `TAR: version does not exist`.
-* **Contract ABI used** (from `ITAR.sol` / `DCAPv2Definition.cs`): `getChecksum(uint256) → bytes32`,
-  `totalVersions() → uint256`.
-* **Parallel registrations are unsafe**, so every POST/PUT goes through one promise queue (`lib/registry.js`), and
-  read-modify-write of lifecycle events is serialised as well (`lib/service.js`).
+  OriginPass therefore **always sends the JCS string as the request body**, so `SHA-256(JCS(data))` = Registry
+  checksum = on-chain checksum.
+* **Version numbering:** the Registry counts from 1, the contract from index 0: `getChecksum(0)` is version 1, and
+  `getChecksum(totalVersions())` reverts with `TAR: version does not exist`.
+* **Contract ABI used** (`ITAR.sol` / `DCAPv2Definition.cs`): `getChecksum(uint256) → bytes32`, `totalVersions() → uint256`.
+* **Parallel registrations are unsafe**, so every POST/PUT goes through one queue (`lib/registry.js`), and lifecycle
+  read-modify-write is serialised too (`lib/service.js`).
 
 ### TAR profile
 
-On first use OriginPass registers a **ProductPassport profile** as its own TAR (a JSON-LD `@context` mapping passport
-fields to schema.org and an OriginPass vocabulary). Every passport sets `"@context": "<profile TAR id>"`, following
-the "Data initialization" pattern in the DCAP.Web README. The profile's own TAR can be opened and verified on the verify page.
+On first use OriginPass registers a **ProductPassport profile** as its own TAR (a JSON-LD `@context` mapping the
+fields to schema.org and an OriginPass vocabulary). Every passport sets `"@context": "<profile TAR id>"`, following the
+"Data initialization" pattern in the DCAP.Web README. The profile can be opened and verified on the verify page.
 
-### Passport document (version 1, abbreviated)
+<details>
+<summary>Passport document (version 1, abbreviated)</summary>
 
 ```json
 {
@@ -208,29 +189,7 @@ the "Data initialization" pattern in the DCAP.Web README. The profile's own TAR 
   "lifecycle": [ { "type": "created", "at": "…", "actor": "…", "status": "manufactured" } ]
 }
 ```
-
-### Project layout
-
-```
-docker-compose.yml     Registry API (DCAP.Web) + Anvil chain + Otterscan, adapted from compellio/DCAP.Web
-.env.example           config template (npm run setup creates .env from it; .env is git-ignored)
-server/index.js        Express server: static front end, REST API, QR, read-only chain RPC pass-through
-lib/registry.js        Registry API client + one-at-a-time queue (JCS request bodies)
-lib/chain.js           eth_call getChecksum / totalVersions (Node side, used by `npm run check`)
-lib/jcs.js             JCS + SHA-256 (canonicalize + node:crypto)
-lib/passport.js        passport document model and lifecycle events
-lib/service.js         create/update passports, ProductPassport profile TAR
-lib/demo-data.js       fictional demo passports (seed + "Fill example")
-lib/store.js           data/passports.json, data/profile.json
-public/                manufacturer.html, verify.html, print.html, css, js
-public/js/verifier.js  browser-side verification (JCS, SHA-256, eth_call getChecksum)
-public/js/rules.js     regulator checklist, certificate validity, tamper diff (pure functions)
-scripts/setup.js       npm run setup (creates .env, reads the local Anvil test key)
-scripts/seed.js        npm run seed
-scripts/check-registry.js  npm run check
-scripts/demo.js        npm run demo (setup + docker compose up + seed if needed + start)
-scripts/screenshots.js Playwright screenshots of every page (developer tool)
-```
+</details>
 
 ### OriginPass server API
 
@@ -238,20 +197,89 @@ scripts/screenshots.js Playwright screenshots of every page (developer tool)
 |---|---|---|
 | GET | `/api/passports` | passports created on this server |
 | POST | `/api/passports` | create passport (POST TAR) |
-| GET | `/api/passports/:id` | latest version (from Registry) |
-| GET | `/api/passports/:id/versions` | all versions (from Registry) |
+| GET | `/api/passports/:id` | latest version (from the Registry) |
+| GET | `/api/passports/:id/versions` | all versions (from the Registry) |
 | POST | `/api/passports/:id/events` | add lifecycle event (PUT TAR → new version) |
 | GET | `/api/qr/:id` | QR code (SVG) of the public verify URL |
 | POST | `/api/chain` | read-only JSON-RPC pass-through (`eth_call`, `eth_chainId`, …) |
-| GET | `/api/health` | Registry/chain reachability, queue length |
+| GET | `/api/health` | Registry and chain reachability, queue length |
 | GET | `/api/stats` | dashboard numbers: server-side re-check of every version against the chain |
 | GET | `/demo` | redirect to the public page of the passport with the most versions |
 
-### Security notes
+---
 
-* Local test chain only. No private key is stored in the repository: `npm run setup` copies the local Anvil
-  chain's test account #0 (a publicly known development key with funds only on that local chain) into the git-ignored
-  `.env`. Never use it on a live network.
-* The manufacturer console has **no authentication** (PoC). See [FEATURES.md](FEATURES.md).
+## Project structure
 
-See **[FEATURES.md](FEATURES.md)** for an exact list of what works, what is partial and what is not built.
+```
+docker-compose.yml       Registry API (DCAP.Web) + Anvil chain + Otterscan, adapted from compellio/DCAP.Web
+.env.example             config template (npm run setup creates .env from it; .env is git-ignored)
+server/index.js          Express server: static front end, REST API, QR codes, read-only chain RPC pass-through
+lib/registry.js          Registry API client + one-at-a-time queue (JCS request bodies)
+lib/chain.js             eth_call getChecksum / totalVersions (Node side)
+lib/jcs.js               JCS + SHA-256 (canonicalize + node:crypto)
+lib/passport.js          passport document model and lifecycle events
+lib/service.js           create / update passports, ProductPassport profile TAR
+lib/demo-data.js         fictional demo passports (seed + "Fill example")
+lib/store.js             data/passports.json, data/profile.json
+public/manufacturer.html console          public/js/manufacturer.js
+public/verify.html       public page      public/js/verify.js
+public/print.html        printable A4     public/js/print.js
+public/js/verifier.js    browser-side verification (JCS, SHA-256, eth_call getChecksum)
+public/js/rules.js       regulator checklist, certificate validity, tamper diff (pure functions)
+public/js/common.js      header, icons, toasts, formatting
+public/css/app.css       design system
+scripts/demo.js          npm run demo
+scripts/setup.js         npm run setup (creates .env, reads the local Anvil test key)
+scripts/seed.js          npm run seed
+scripts/check-registry.js npm run check
+scripts/screenshots.js   Playwright screenshots of every page (dev tool: node scripts/screenshots.js docs/screenshots)
+test/                    npm test (node:test), fixtures/registry-record.json = real Registry response
+docs/                    screenshots, UI audit
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Docker is not running` / `error during connect` / `open //./pipe/docker_engine` | Start **Docker Desktop** and wait until it shows *Engine running*, then run the command again. |
+| `Run npm run setup first` from docker compose | `.env` is missing or `REGISTRY_PRIVATE_KEY` is empty: run `npm run setup` (Docker must be running). |
+| `Contract deployment failed` | The Registry cannot reach the chain, or its wallet has no funds. Check `docker compose ps` (all three services *running*); then `docker compose restart`. After a reset with `docker compose down -v`, re-seed with `npm run seed -- --fresh` (the key in `.env` stays valid). |
+| `Registry API unreachable` / red *Registry* dot | The stack is not up yet or still starting: `docker compose up -d`, wait until http://localhost:8080/swagger opens. |
+| `EADDRINUSE` / port 3000 already in use | An OriginPass server is already running (`npm run demo` then just prints the URLs). To use another port set `PORT=3001` (and `PUBLIC_BASE_URL=http://localhost:3001`) in `.env`. Find what holds a port: `netstat -ano \| findstr :3000` (Windows) or `lsof -i :3000`. |
+| Port 8080, 8545 or 5100 in use | Change the left side of that port in `docker-compose.yml` and the matching URL in `.env`. |
+| Passports in the list fail to load ("not found in the Registry") | The Docker volumes were reset but the local list was not: `npm run seed -- --fresh` (or `npm run demo -- --reseed`). |
+
+### Reset everything
+
+```bash
+docker compose down -v      # deletes chain state and Registry data
+docker compose up -d
+npm run seed -- --fresh     # --fresh also clears the local passport list
+npm start                   # restart a running server first: it caches the profile id
+```
+
+### Scanning the QR code with a phone
+
+QR codes point to `PUBLIC_BASE_URL` (default `http://localhost:3000`, which only works on the laptop). On the same Wi-Fi:
+
+1. Find the laptop's LAN IP with `ipconfig` ("IPv4 Address", e.g. `192.168.1.20`).
+2. Set `PUBLIC_BASE_URL=http://192.168.1.20:3000` in `.env` and restart the server.
+3. Allow Node.js through the Windows firewall (private networks) when asked.
+
+The phone reaches the chain through the server's read-only pass-through. Over plain `http://<LAN-IP>` browsers have no
+WebCrypto, so the page uses its built-in pure-JS SHA-256 (same result; covered by `npm test`).
+
+---
+
+## Security notes
+
+* Local test chain only. No private key is stored in the repository: `npm run setup` copies the local Anvil chain's
+  test account #0 (a publicly known development key with funds only on that local chain) into the git-ignored `.env`.
+  Never use it on a live network.
+* The manufacturer console has **no authentication** in this version. See [FEATURES.md](FEATURES.md).
+
+## License
+
+[MIT](LICENSE)
