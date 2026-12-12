@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OriginPass · Manufacturer console</title>
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="/"><img src="/img/logo.svg" width="30" height="30" alt=""> OriginPass <small>Digital Product Passports · Made in Kosovo</small></a>
+      <nav>
+        <a href="/" class="active">Manufacturer</a>
+        <a href="/verify">Verify</a>
+      </nav>
+      <span class="spacer"></span>
+      <span class="pill" id="health-registry"><span class="dot"></span>Registry API</span>
+      <span class="pill" id="health-chain"><span class="dot"></span>Chain</span>
+      <span class="pill hidden" id="health-queue"><span class="spinner"></span><span>queue</span></span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="grid-console">
+      <!-- Passport list -->
+      <aside class="card">
+        <div class="card-head">
+          <h2>Passports</h2>
+          <button class="btn primary small" id="btn-new">+ New</button>
+        </div>
+        <ul class="plist" id="plist"></ul>
+        <div class="empty small hidden" id="plist-empty">No passports yet.<br>Create one, or run <span class="mono">npm run seed</span>.</div>
+      </aside>
+
+      <section>
+        <!-- New passport form -->
+        <div id="view-new" class="card hidden">
+          <div class="card-head">
+            <div>
+              <h1>Issue a new product passport</h1>
+              <p class="muted small">Each passport is registered as a Token Asset Record (TAR) on the Compellio Registry. Its SHA-256 checksum is anchored in its own smart contract on the chain.</p>
+            </div>
+            <button class="btn" id="btn-fill" type="button">Fill example</button>
+          </div>
+          <form id="form-new" autocomplete="off">
+            <fieldset>
+              <legend>Product</legend>
+              <div class="row">
+                <label>Product name *<input name="product.name" required></label>
+                <label>Category<input name="product.category" placeholder="Furniture / Dining tables"></label>
+              </div>
+              <div class="row">
+                <label>Model<input name="product.model"></label>
+                <label>Batch / lot<input name="product.batch"></label>
+                <label>Serial number<input name="product.serial"></label>
+              </div>
+              <div class="row">
+                <label>Dimensions<input name="product.dimensions"></label>
+                <label>Weight (kg)<input name="product.weightKg" type="number" step="0.1"></label>
+                <label>Manufactured on<input name="product.manufacturedOn" type="date"></label>
+              </div>
+              <label>Description<textarea name="product.description" rows="2"></textarea></label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Manufacturer &amp; origin</legend>
+              <div class="row">
+                <label>Manufacturer name *<input name="manufacturer.name" required></label>
+                <label>Business registration no.<input name="manufacturer.businessRegistrationNo"></label>
+              </div>
+              <div class="row">
+                <label>Address<input name="manufacturer.address"></label>
+                <label>Contact<input name="manufacturer.contact"></label>
+                <label>Country of origin<input name="countryOfOrigin" value="XK"></label>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Materials &amp; timber legality</legend>
+              <div id="materials"></div>
+              <button class="btn small" type="button" id="add-material">+ Material</button>
+              <p></p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Certificates</legend>
+              <div id="certificates"></div>
+              <button class="btn small" type="button" id="add-cert">+ Certificate</button>
+              <p></p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Compliance &amp; carbon</legend>
+              <div class="row">
+                <label>EUDR due-diligence statement ref.<input name="compliance.eudrDueDiligenceStatement"></label>
+                <label>HS code<input name="compliance.hsCode" placeholder="9403.60"></label>
+              </div>
+              <label>Substances of concern (one per line)<textarea name="compliance.substancesOfConcern" rows="2"></textarea></label>
+              <div class="row">
+                <label>Carbon footprint (kg CO₂e)<input name="carbonFootprint.kgCO2e" type="number" step="0.1"></label>
+                <label>Method<input name="carbonFootprint.method" placeholder="ISO 14067"></label>
+                <label>System boundary<input name="carbonFootprint.boundary" placeholder="Cradle-to-gate"></label>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Repair, disassembly &amp; recycling</legend>
+              <label>Repair instructions<textarea name="endOfLife.repairInstructions" rows="2"></textarea></label>
+              <label>Spare parts<input name="endOfLife.spareParts"></label>
+              <label>Disassembly steps (one per line)<textarea name="endOfLife.disassemblySteps" rows="3"></textarea></label>
+              <label>Recycling instructions<textarea name="endOfLife.recyclingInstructions" rows="2"></textarea></label>
+            </fieldset>
+
+            <div class="row" style="align-items:center">
+              <button class="btn primary" type="submit" id="btn-submit" style="flex:0 0 auto">Register passport on the Registry</button>
+              <span class="muted small" id="submit-status"></span>
+            </div>
+          </form>
+        </div>
+
+        <!-- Passport detail -->
+        <div id="view-detail" class="hidden">
+          <div class="card">
+            <div class="notice hidden" id="detail-notice"></div>
+            <div class="hero">
+              <div>
+                <div class="muted small" id="d-pid"></div>
+                <h1 id="d-name"></h1>
+                <div class="meta" id="d-meta"></div>
+              </div>
+              <div class="row" style="flex:0 0 auto">
+                <a class="btn" id="d-open-verify" target="_blank">Open public page ↗</a>
+              </div>
+            </div>
+            <div class="cols-2" style="margin-top:16px">
+              <div>
+                <h4>Token Asset Record</h4>
+                <dl class="kv small">
+                  <dt>TAR id</dt><dd class="mono" id="d-id"></dd>
+                  <dt>Latest version</dt><dd id="d-version"></dd>
+                  <dt>Checksum</dt><dd class="mono" id="d-checksum"></dd>
+                  <dt>Profile (@context)</dt><dd class="mono" id="d-context"></dd>
+                </dl>
+              </div>
+              <div>
+                <h4>Product QR code</h4>
+                <div class="qrbox">
+                  <img id="d-qr" alt="QR code linking to the public verify page">
+                  <div class="small">
+                    <p>Print on the product label. Scanning opens the public passport, verified on-chain in the reader's browser.</p>
+                    <a class="mono" id="d-verify-url" target="_blank"></a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Record a lifecycle event</h2>
+            <p class="muted small">Each event is a <b>PUT</b> to the Registry: a new TAR version with a new on-chain checksum. Earlier versions stay readable and verifiable.</p>
+            <form id="form-event" autocomplete="off">
+              <div class="row">
+                <label>Event type
+                  <select name="type" id="ev-type">
+                    <option value="certificate_added">New certificate</option>
+                    <option value="shipped">Shipped</option>
+                    <option value="repaired">Repaired</option>
+                    <option value="status_change">Status change</option>
+                    <option value="recycled">Recycled</option>
+                    <option value="note">Note</option>
+                  </select>
+                </label>
+                <label>Actor<input name="actor" placeholder="defaults to manufacturer"></label>
+              </div>
+              <div class="ev-fields" data-for="certificate_added">
+                <div class="row">
+                  <label>Certificate type<input name="certificate.type" placeholder="EN 12521 strength test"></label>
+                  <label>Issuer<input name="certificate.issuer"></label>
+                  <label>Number<input name="certificate.number"></label>
+                </div>
+                <div class="row">
+                  <label>Issued on<input name="certificate.issuedOn" type="date"></label>
+                  <label>Valid until<input name="certificate.validUntil" type="date"></label>
+                  <label>Scope<input name="certificate.scope"></label>
+                </div>
+              </div>
+              <div class="ev-fields row" data-for="shipped">
+                <label>Destination<input name="destination" placeholder="Buyer, city, country"></label>
+                <label>Shipping reference<input name="reference" placeholder="CMR / AWB number"></label>
+              </div>
+              <div class="ev-fields row" data-for="repaired">
+                <label>Repair reference<input name="reference"></label>
+              </div>
+              <div class="ev-fields row" data-for="status_change">
+                <label>New status<select name="status" id="ev-status"></select></label>
+              </div>
+              <div class="ev-fields row" data-for="recycled">
+                <label>Recycling facility<input name="facility"></label>
+              </div>
+              <label>Note<input name="note"></label>
+              <div class="row" style="align-items:center">
+                <button class="btn wood" type="submit" id="btn-event" style="flex:0 0 auto">Add event as new version</button>
+                <span class="muted small" id="event-status"></span>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Version history</h2>
+              <span class="muted small">Read from the Registry (GET /TAR/version/{id}:{n})</span>
+            </div>
+            <table>
+              <thead><tr><th>Version</th><th>Recorded</th><th>Event</th><th>Status</th><th>Checksum</th><th></th></tr></thead>
+              <tbody id="d-versions"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <div class="footer">OriginPass proof of concept · Compellio Registry API (DCAP.Web) · local Anvil chain 31337 · demo data is fictional</div>
+  <script type="module" src="/js/manufacturer.js"></script>
+</body>
+</html>
