@@ -81,14 +81,23 @@ npm start              # 6. starts OriginPass on http://localhost:3000
 ### Tests
 
 ```bash
-npm test        # 27 unit tests, no Docker needed (node:test)
+npm test        # 42 unit tests, no Docker needed (node:test)
 npm run check   # end-to-end against the running Registry and chain
 ```
 
 `npm test` covers JCS and SHA-256 against published vectors (RFC 8785, FIPS 180-2), key-order independence, tamper
 detection, a real Registry response saved as a fixture (our hash must equal the checksum the Registry computed), the
 browser verifier's pure-JS SHA-256 and `getChecksum` calldata, the regulator checklist (expired certificate,
-composition not 100 %, missing legality documents), lifecycle events and the one-at-a-time registration queue.
+composition not 100 %, missing legality documents), lifecycle events, the one-at-a-time registration queue, the
+console login (session cookie, Basic auth, rate limit), the manufacturer signature (forgery and change detection) and
+the Albanian interface dictionary.
+
+The two-minute demo also exists as a timed browser test against the running stack. It registers one
+new test passport each run and needs `npx playwright install chromium` once:
+
+```bash
+node scripts/demo-flow.js   # sign in, create, ship, verify, role tabs, tamper, formatting, reset
+```
 
 ---
 
@@ -287,8 +296,11 @@ scripts/seed.js          npm run seed
 scripts/check-registry.js npm run check
 scripts/shadownet.js     npm run shadownet (optional testnet mode, see below)
 scripts/screenshots.js   Playwright screenshots of every page (dev tool: node scripts/screenshots.js docs/screenshots)
+scripts/demo-flow.js     the two-minute demo as a timed Playwright test (node scripts/demo-flow.js)
 test/                    npm test (node:test), fixtures/registry-record.json = real Registry response
 docs/                    screenshots, UI audit
+submission-assets/       report screenshots (see its README.txt)
+SUBMISSION_CHECK.md      pre-submission check results
 ```
 
 ---
