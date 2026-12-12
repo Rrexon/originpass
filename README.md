@@ -40,8 +40,10 @@ npm run demo
 ```
 
 `npm run demo` does everything else: creates `.env`, starts the Registry stack with Docker, waits until it answers,
-registers three demo passports (only the first time), and starts the app. The first run downloads about 1 GB of
-Docker images. Then open **http://localhost:3000**.
+registers three demo passports (only the first time), and starts the app. The first run downloads the Docker images
+(about 4.9 GB on disk: the Registry 185 MB, the Anvil chain 620 MB, the optional Otterscan explorer about 4 GB), so it
+takes a while; with the images already present, `npm install` + `npm run demo` took under a minute on the test machine.
+Then open **http://localhost:3000**.
 
 **Signing in:** the manufacturer console needs a login; the public pages don't. `npm run setup` creates the user
 `manufacturer` with a random password and writes both to `.env` (`CONSOLE_USER`, `CONSOLE_PASSWORD`). Open `.env`

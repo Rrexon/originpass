@@ -155,8 +155,12 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
   - manufacturer signatures: valid signature names the issuer; edited content, a claimed different issuer, a forged
     signature or a recomputed `signedHash` are rejected; unsigned records reported as unsigned; new versions re-signed;
   - Albanian translation: dictionary, patterns with values, passport data left untranslated.
-- Browser tests against the running stack (Playwright scripts used during development, not part of `npm test`):
-  24-step flow with login (sign-in redirect, wrong password, role in header, create, event, verify, keyboard tabs,
+- `node scripts/demo-flow.js` (in the repo): the two-minute demo as a timed browser test against the running stack
+  (sign in, create with "Fill example", shipped event, public page green with "signature valid", Regulator and
+  Recycler tabs, Simulate tampering red with the changed field, Change formatting only green, Reset). Needs Playwright's
+  Chromium (`npx playwright install chromium`).
+- During development, further Playwright scripts were run against the running stack (not included in the repo):
+  a 24-step flow with login (sign-in redirect, wrong password, role in header, create, event, verify, keyboard tabs,
   tamper, logout), 29 HTTP checks of the login rules, 12 search checks (console filter and Registry search), and the
   Albanian pages at 1440 px and 390 px (no page errors, no horizontal scrolling).
 - `npm run check`: end-to-end against the running Registry and chain (unchanged).
