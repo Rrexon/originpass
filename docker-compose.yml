@@ -1,0 +1,48 @@
+# Compellio Registry API (DCAP.Web) + local Anvil test chain + Otterscan explorer.
+# Adapted from github.com/compellio/DCAP.Web/docker-compose.yml:
+#  - Registry exposed on host port 8080 (upstream uses 6060)
+#  - pre-built image only (no local build context)
+#  - the signing key is read from .env (REGISTRY_PRIVATE_KEY), filled by "npm run setup" with the local
+#    Anvil test account #0. No key is stored in this file. Local test chain only.
+name: originpass
+services:
+  registry-api:
+    image: ghcr.io/compellio/dcap-web:latest
+    depends_on: [ ethereum ]
+    ports:
+      - "8080:8080"
+    environment:
+      DCAP__PrivateKey: ${REGISTRY_PRIVATE_KEY:?Run npm run setup first (fills REGISTRY_PRIVATE_KEY in .env)}
+      DCAP__BlockchainUrl: http://ethereum:8545/
+      DCAP__BlockchainId: 31337
+      DCAP__UriPrefix: http://localhost:8080/api/v1/TAR/
+      ASPNETCORE_ENVIRONMENT: Development
+    volumes:
+      - registry-data:/data
+    restart: unless-stopped
+
+  ethereum:
+    # Local Ethereum test chain (Anvil), chain id 31337, prefunded test accounts
+    image: ghcr.io/foundry-rs/foundry:stable
+    entrypoint: [ "anvil" ]
+    command: [ "--host", "0.0.0.0", "--state", "/state/anvil.json", "--preserve-historical-states" ]
+    stop_grace_period: 30s
+    user: root
+    ports:
+      - "8545:8545"
+    volumes:
+      - anvil-state:/state
+    restart: unless-stopped
+
+  explorer:
+    # Optional local block explorer: http://localhost:5100
+    image: otterscan/otterscan:latest
+    depends_on: [ ethereum ]
+    ports:
+      - "5100:80"
+    environment:
+      ERIGON_URL: "http://127.0.0.1:8545"
+
+volumes:
+  registry-data:
+  anvil-state:
