@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OriginPass · Verify product passport</title>
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="/verify"><img src="/img/logo.svg" width="30" height="30" alt=""> OriginPass <small>Product passport</small></a>
+      <span class="spacer"></span>
+      <nav><a href="/">Manufacturer</a><a href="/verify" class="active">Verify</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- No id: lookup -->
+    <div class="card hidden" id="lookup">
+      <h1>Verify a product passport</h1>
+      <p class="muted">Scan the QR code on the product, or paste its TAR id.</p>
+      <form id="lookup-form" class="row" style="align-items:flex-end">
+        <label style="flex:1 1 420px">TAR id<input name="id" placeholder="urn:tar:eip155.31337:0x…" required></label>
+        <button class="btn primary" style="flex:0 0 auto;margin-bottom:10px">Verify</button>
+      </form>
+      <div id="lookup-list"></div>
+    </div>
+
+    <div class="notice err hidden" id="load-error"></div>
+
+    <div id="passport" class="hidden">
+      <!-- Hero + trust banner -->
+      <div class="card">
+        <div class="hero">
+          <div>
+            <div class="muted small" id="h-pid"></div>
+            <h1 id="h-name"></h1>
+            <div class="muted" id="h-maker"></div>
+            <div class="meta" id="h-meta"></div>
+          </div>
+          <div class="cols-3" id="h-stats" style="min-width:min(100%,420px)"></div>
+        </div>
+        <div style="margin-top:16px" id="trust" class="trust pending">
+          <span class="ico"><span class="spinner"></span></span>
+          <span>Checking on-chain…<span class="sub">Canonicalising (JCS), hashing (SHA-256) and reading the smart contract</span></span>
+        </div>
+      </div>
+
+      <!-- Role tabs -->
+      <div class="card" id="roles">
+        <div class="tabs" role="tablist">
+          <button data-tab="buyer" class="active">🛋️ Buyer</button>
+          <button data-tab="regulator">🏛️ Regulator <span class="badge" id="reg-score"></span></button>
+          <button data-tab="recycler">♻️ Recycler</button>
+        </div>
+        <div data-pane="buyer" id="pane-buyer"></div>
+        <div data-pane="regulator" id="pane-regulator" class="hidden"></div>
+        <div data-pane="recycler" id="pane-recycler" class="hidden"></div>
+      </div>
+      <div class="card hidden" id="generic">
+        <h2>Record content</h2>
+        <p class="muted small">This TAR is not an OriginPass product passport (for example the passport profile). Its integrity is still verified below.</p>
+        <pre class="mono" id="generic-json" style="white-space:pre-wrap;max-height:420px;overflow:auto"></pre>
+      </div>
+
+      <!-- Per-version on-chain proof -->
+      <div class="card" id="proofs">
+        <div class="card-head">
+          <div>
+            <h2>On-chain proof, version by version</h2>
+            <p class="muted small" style="margin:0">Your browser fetched every version from the Registry, computed <b>SHA-256(JCS(passport))</b> itself and compared it with the checksum stored in this passport's smart contract (<span class="mono">getChecksum(version)</span>, read with <span class="mono">eth_call</span>).</p>
+          </div>
+        </div>
+        <div class="notice hidden" id="chain-warning"></div>
+        <div id="vlist"></div>
+        <details>
+          <summary>Trust settings: which chain node to ask</summary>
+          <form id="rpc-form" class="row" style="align-items:flex-end;margin-top:10px">
+            <label style="flex:1 1 360px">Chain JSON-RPC endpoint
+              <input name="rpc" id="rpc-input" placeholder="/api/chain">
+            </label>
+            <button class="btn" style="flex:0 0 auto;margin-bottom:10px">Re-verify</button>
+          </form>
+          <p class="muted small">Default <span class="mono">/api/chain</span> is a read-only pass-through on this OriginPass server. To avoid trusting this server, point to a chain node you control (for this local demo: <span class="mono">http://localhost:8545</span>); the browser then calls it directly.</p>
+        </details>
+      </div>
+
+      <!-- Tamper test -->
+      <div class="card tamper" id="tamper">
+        <div class="card-head">
+          <div>
+            <h2>Tamper test: check any copy of the passport</h2>
+            <p class="muted small" style="margin:0">Paste or edit a passport JSON (for example a PDF/email copy you received). It is verified against the checksum on-chain. Formatting and key order do not matter (JCS); a single changed character does.</p>
+          </div>
+          <div class="tamper-controls">
+            <label>Compare with<select id="t-version"></select></label>
+            <button class="btn" id="t-reset" type="button">Reset to Registry copy</button>
+          </div>
+        </div>
+        <textarea id="t-json" spellcheck="false"></textarea>
+        <div class="result" id="t-result"></div>
+      </div>
+    </div>
+  </main>
+  <div class="footer">OriginPass proof of concept · data from the Compellio Registry API · checksums from the TAR smart contract · demo data is fictional</div>
+  <script type="module" src="/js/verify.js"></script>
+</body>
+</html>
