@@ -299,7 +299,7 @@ scripts/screenshots.js   Playwright screenshots of every page (dev tool: node sc
 scripts/demo-flow.js     the two-minute demo as a timed Playwright test (node scripts/demo-flow.js)
 test/                    npm test (node:test), fixtures/registry-record.json = real Registry response
 docs/                    screenshots, UI audit
-submission-assets/       report screenshots (see its README.txt)
+submission-assets/       report screenshots and Shadownet evidence (see the README.txt files)
 SUBMISSION_CHECK.md      pre-submission check results
 ```
 
@@ -362,11 +362,14 @@ npm run shadownet          # OriginPass on http://localhost:3001 against the Sha
 
 Contract links then open https://shadownet.explorer.etherlink.com. Passports created in this mode are listed in
 `data/shadownet/` (git-ignored), apart from the local ones.
-**Status:** the wiring was tested (the server on :3001 reached the Shadownet Registry and chain 127823; with an
-**unfunded** throwaway wallet the Registry answered `Contract deployment failed … enough funds`, as expected). A funded
-run was **not** done, because the faucet needs a person. Network values from the
-[Etherlink network information](https://docs.etherlink.com/get-started/network-information) page; the chain id was
-confirmed with `eth_chainId` on the RPC node.
+**Status:** a funded run was done on 12 Dec 2026. One passport (the "Fill example" walnut table) was registered
+on Shadownet and given a "shipped" event, so it has 2 versions: contract
+[`0x1c488f73f4feefe2ee06d129fc35db0719ac6485`](https://shadownet.explorer.etherlink.com/address/0x1c488f73f4feefe2ee06d129fc35db0719ac6485).
+The verify page on :3001 showed "Verified on-chain, 2 of 2 versions" and "signature valid"; `getChecksum` read
+directly from the Shadownet RPC equals SHA-256(JCS(data)) for both versions. It cost 0.076 test XTZ. Evidence and
+transaction hashes: `submission-assets/shadownet/`. The seeded demo passports stay on the local chain. Network values
+from the [Etherlink network information](https://docs.etherlink.com/get-started/network-information) page; the chain id
+was confirmed with `eth_chainId` on the RPC node.
 
 ## Security notes
 

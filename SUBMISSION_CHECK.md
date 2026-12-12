@@ -73,7 +73,7 @@ Checked automatically against the code and the running app, plus by reading:
 - **Truly fresh machine:** the fresh-clone test ran on this machine, where the Docker images and Playwright's Chromium
   were already present, so the 53 s does not include the image download (several GB, see claim 22). On a new machine,
   `node scripts/demo-flow.js` also needs `npx playwright install chromium` first (the script header and FEATURES.md say so).
-- **Etherlink Shadownet:** unchanged from FEATURES: wiring tested, no funded run.
+- **Etherlink Shadownet:** not part of this check. A funded run was done afterwards (one passport, 2 versions, verified on chain 127823); see `submission-assets/shadownet/README.txt`.
 - **Real phone, screen readers:** not tested (as FEATURES says).
 
 ## Changes made in this pass

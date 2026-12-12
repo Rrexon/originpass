@@ -193,13 +193,25 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
 - `scripts/screenshots.js`: Playwright screenshots of every page (developer tool, signs in with the `.env` credentials); 16 screenshots at 1440 px in `docs/screenshots`, including the Registry search, the Albanian interface and the sign-in page.
 - MIT licence (`LICENSE`).
 
+### Etherlink Shadownet testnet (optional, off by default)
+
+- `docker-compose.shadownet.yml` + `npm run shadownet` run a second Registry (port 8081) and OriginPass (port 3001)
+  against the public Etherlink Shadownet testnet (chain 127823), next to the local demo and with its own data volume.
+  `npm run shadownet -- key` creates a new wallet in the git-ignored `.env` and prints only its address.
+- **One funded run was done on 12 Dec 2026:** one passport ("Fill example" walnut table) was registered and given a
+  "shipped" event, so it has 2 versions. Contract
+  [`0x1c488f73f4feefe2ee06d129fc35db0719ac6485`](https://shadownet.explorer.etherlink.com/address/0x1c488f73f4feefe2ee06d129fc35db0719ac6485),
+  TAR id `urn:tar:eip155.127823:0x1c488f73f4feefe2ee06d129fc35db0719ac6485`. The verify page showed "Verified on-chain,
+  2 of 2 versions" and "signature valid", and `getChecksum(0)` and `getChecksum(1)`, read directly from the
+  Shadownet RPC, equal SHA-256(JCS(data)) of both versions. `scripts/demo-flow.js` passed 9/9 against port 3001.
+  It cost 0.076 test XTZ (3 transactions: profile, passport, update). Evidence: `submission-assets/shadownet/`.
+
 ## Partial / limitations
 
-- **Etherlink Shadownet testnet (optional, off by default):** `docker-compose.shadownet.yml` + `npm run shadownet` run a
-  second Registry and server against Shadownet (chain 127823), with a new wallet created by `npm run shadownet -- key`.
-  Tested: the server reaches the Shadownet Registry and chain, and with an unfunded throwaway wallet the Registry
-  answers "Contract deployment failed … enough funds", as expected. **Not done:** a funded run (the faucet needs a
-  person), so no passport has been registered on Shadownet and there is no explorer link to show.
+- **Etherlink Shadownet:** only one passport (2 versions) and the profile were registered there, as a one-off run.
+  The seeded demo passports and the demo video use the local chain. The Registry and the OriginPass server still run
+  on this laptop; only the checksums are on the public chain. Funding needs a person (faucet with captcha, once per
+  24 h). Creating a passport took about 8 s there (about 5 s locally).
 - **Manufacturer signature identity:** the signature proves that one key issued every version, but the key's address is
   not linked to a legal company (no business-register lookup, DID or certificate). Key rotation and revocation are not
   handled. Certificate issuers do not sign anything.
@@ -238,7 +250,6 @@ API (DCAP.Web Docker image `ghcr.io/compellio/dcap-web:latest`) and the local An
   ignores its request body and returns the full record, and `_sdHashes` is always `null` (see `TARController.cs`,
   `GetByTokenIdWithSD`). A verifiable hide-and-prove flow is therefore not possible through the Registry, and a
   self-made scheme outside it was left out.
-- A registered passport on a public network (see Shadownet above: wiring only, no funded run).
 - Editing base passport fields after issue (only lifecycle events), deleting or archiving passports.
 - Languages other than English and Albanian (for example Serbian or German), GS1 Digital Link QR format.
 - Integration with the EU DPP registry, EUDR information system, or certification bodies.
