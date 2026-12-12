@@ -10,7 +10,8 @@
     "start": "node server/index.js",
     "seed": "node scripts/seed.js",
     "test": "node --test \"test/*.test.*\"",
-    "check": "node scripts/check-registry.js"
+    "check": "node scripts/check-registry.js",
+    "shadownet": "node scripts/shadownet.js"
   },
   "engines": {
     "node": ">=18"

@@ -1,6 +1,8 @@
+import { locale } from './i18n.js';
 import { $, $$, esc, api, icon, friendly, renderHeader, idLine, fmtDate, fmtDay, short, statusBadge, eventLabel, eventIcon, eventDetail, countryName } from './common.js';
 import { jcs, sha256Hex, parseTarId, onchainChecksum, onchainTotalVersions, chainIdOf } from './verifier.js';
 import { certState, isWood, regulatorChecks, checklistScore, diffJson } from './rules.js';
+import { verifySignature } from './signature.js';
 
 const params = new URLSearchParams(location.search);
 const state = {
@@ -8,6 +10,7 @@ const state = {
   focusVersion: Number(params.get('v')) || null,
   rpcUrl: params.get('rpc') || localStorage.getItem('originpass.rpc') || '/api/chain',
   versions: [],
+  sigs: {}, // version -> { signed, valid, issuer, reason }
   results: {}, // version -> { computed, onchain, registry, ok, error, calldata, index, jcsLength }
   address: null,
   chainId: null,
@@ -140,7 +143,7 @@ function renderVerdict() {
     el.className = 'verdict ok';
     el.innerHTML = `<div class="seal">${icon('shield')}</div>
       <div><h1>Verified on-chain</h1><div class="count">${n} of ${n} version${n === 1 ? '' : 's'} match the blockchain record</div>
-      <div class="sub">Checked in your browser at ${new Date(state.checkedAt).toLocaleTimeString('en-GB')} · smart contract ${contract} · chain ${esc(state.chainId)}</div></div>
+      <div class="sub">Checked in your browser at ${new Date(state.checkedAt).toLocaleTimeString(locale())} · smart contract ${contract} · chain ${esc(state.chainId)}</div></div>
       <div class="actions">${howBtn}${printBtn}</div>`;
   } else if (unreachable) {
     el.className = 'verdict warn';
@@ -199,7 +202,7 @@ function renderHistory() {
       : r.ok ? `<span class="badge ok">${icon('check', 'sm')}Verified on-chain</span>` : `<span class="badge bad">${icon('x', 'sm')}Does NOT match</span>`;
     return `<li id="v${v.version}" ${state.focusVersion === v.version ? 'style="background:#f2f6fd;border-radius:12px;padding-top:6px;padding-right:8px"' : ''}>
       <span class="node ${r ? (r.ok ? 'ok' : 'bad') : ''}">${r ? (r.ok ? icon('check') : icon('x')) : eventIcon(last.type)}</span>
-      <div class="head"><b>Version ${v.version}</b><span>${esc(last.type ? eventLabel(last.type) : '')}</span>${d.status ? statusBadge(d.status) : ''}<span class="when">${fmtDate(d.updatedAt || last.at)}</span><span style="flex:1"></span>${badge}</div>
+      <div class="head"><b>Version ${v.version}</b><span>${esc(last.type ? eventLabel(last.type) : '')}</span>${d.status ? statusBadge(d.status) : ''}<span class="when">${fmtDate(d.updatedAt || last.at)}</span><span style="flex:1"></span>${sigBadge(state.sigs[v.version])}${badge}</div>
       ${eventDetail(last) ? `<div class="body">${esc(eventDetail(last))}</div>` : ''}
       ${r ? `<details><summary>Technical proof</summary>
         <dl class="proof">
@@ -211,6 +214,9 @@ function renderHistory() {
           <dt>Calldata</dt><dd>${esc(r.calldata || '')}</dd>
           <dt>RPC endpoint</dt><dd>${esc(state.rpcUrl)}</dd>
           <dt>Bytes hashed (JCS)</dt><dd>${r.jcsLength} bytes UTF-8</dd>
+          ${(() => { const g = state.sigs[v.version]; const p = (v.data || {}).proof; return p ? `<dt>Signed by</dt><dd>${esc(p.issuer)}${g ? (g.valid ? ' · signature valid' : ` · <span style="color:var(--bad-700)">${esc(g.reason)}</span>`) : ''}</dd>
+          <dt>Signed hash</dt><dd>${esc(p.signedHash)} (SHA-256 of JCS without "proof")</dd>
+          <dt>Signature</dt><dd>${esc(p.signature)}</dd>` : '<dt>Signature</dt><dd>none (registered without a manufacturer signature)</dd>'; })()}
         </dl>
         <p style="margin-top:8px"><button class="btn sm" type="button" data-load="${v.version}">${icon('zap', 'sm')}Use this version in the tamper test</button></p>
       </details>` : ''}
@@ -266,9 +272,46 @@ async function verifyAll() {
     renderVerdict(); renderHistory();
   }
   state.checkedAt = Date.now();
+  await verifySignatures();
   renderVerdict(); renderHistory(); renderHow();
   if (latestDoc()['@type'] === 'ProductPassport') $('#pane-regulator').innerHTML = regulatorPane(latestDoc());
   checkTamper();
+}
+
+// ---------------- manufacturer signatures ----------------
+function sigBadge(g) {
+  if (!g) return '';
+  if (!g.signed) return `<span class="badge outline" title="Registered without a manufacturer signature">unsigned</span>`;
+  return g.valid ? `<span class="badge blue" title="Signed by ${esc(g.issuer)}">${icon('award', 'sm')}signed</span>`
+    : `<span class="badge bad" title="${esc(g.reason)}">${icon('x', 'sm')}bad signature</span>`;
+}
+async function verifySignatures() {
+  for (const v of state.versions) state.sigs[v.version] = await verifySignature(v.data);
+  renderIssuer();
+}
+function renderIssuer() {
+  const el = $('#issuer');
+  if (!el) return;
+  const all = state.versions.map((v) => state.sigs[v.version]).filter(Boolean);
+  const latest = state.sigs[state.versions[state.versions.length - 1].version];
+  if (!latest || !latest.signed) {
+    el.innerHTML = all.some((g) => g.signed) ? '' : `<p class="xs muted" style="margin-top:12px">${icon('info', 'sm')} This passport was registered without a manufacturer signature. Its content is still verified against the blockchain.</p>`;
+    return;
+  }
+  const issuers = new Set(all.filter((g) => g.signed).map((g) => String(g.issuer).toLowerCase()));
+  const signedCount = all.filter((g) => g.valid).length;
+  const okAll = latest.valid && signedCount === all.length && issuers.size === 1;
+  el.innerHTML = `<div class="issuer-line ${latest.valid ? (okAll ? 'ok' : 'warn') : 'bad'}">
+      ${icon(latest.valid ? 'award' : 'alert')}
+      <div><b>${latest.valid ? 'Issued by' : 'Signature NOT valid:'} <span class="mono">${esc(short(latest.issuer, 6))}</span>${latest.valid ? ', signature valid' : ` (${esc(latest.reason)})`}</b>
+      <span class="xs">${okAll ? `All ${all.length} versions are signed with the same manufacturer key.` : issuers.size > 1 ? 'Versions are signed with different keys.' : `${signedCount} of ${all.length} versions carry a valid signature.`}
+      The manufacturer signs each version with its own private key, so only the holder of that key could have issued this content.</span></div>
+    </div>`;
+}
+async function tamperSignatureLine(doc) {
+  if (!doc || !doc.proof) return '';
+  const g = await verifySignature(doc);
+  return `<p class="small" style="margin:10px 0 0">${g.valid ? icon('check', 'sm') : icon('x', 'sm')} Manufacturer signature: <b>${g.valid ? 'valid for this content' : esc(g.reason)}</b></p>`;
 }
 
 // ---------------- tamper test ----------------
@@ -294,7 +337,9 @@ function reformatOnly() {
 }
 const show = (v) => (v === undefined ? '(absent)' : JSON.stringify(v));
 let tamperTimer = null;
+let tamperSeq = 0;
 async function checkTamper() {
+  const my = ++tamperSeq; // only the newest edit may write the result
   const out = $('#t-result');
   const v = selectedVersion();
   const r = state.results[v.version];
@@ -311,6 +356,8 @@ async function checkTamper() {
     return;
   }
   const ok = computed === r.onchain;
+  const sigLine = await tamperSignatureLine(parsed);
+  if (my !== tamperSeq) return;
   const changes = diffJson(v.data, parsed);
   out.innerHTML = `<div class="result-box ${ok ? 'ok' : 'bad'}">
     <div class="result-title"><span class="seal">${ok ? icon('check') : icon('x')}</span>${ok ? `Authentic: identical to version ${v.version} on-chain` : `Altered: does NOT match version ${v.version} on-chain`}</div>
@@ -318,6 +365,7 @@ async function checkTamper() {
     ${!ok && changes.length ? `<div class="diff"><div class="eyebrow" style="margin-bottom:6px">What changed (compared with the Registry copy)</div>
       <table><tbody>${changes.slice(0, 8).map((c) => `<tr><td class="path">${esc(c.path)}</td><td><span class="was">${esc(show(c.was))}</span> → <span class="now">${esc(show(c.now))}</span></td></tr>`).join('')}
       ${changes.length > 8 ? `<tr><td colspan="2" class="muted xs">… and ${changes.length - 8} more</td></tr>` : ''}</tbody></table></div>` : ''}
+    ${sigLine}
     <div class="hashcmp">
       <div><span>Fingerprint on-chain · getChecksum(${r.index})</span><code>${esc(r.onchain)}</code></div>
       <div><span>Fingerprint of this copy · SHA-256(JCS)</span><code>${esc(computed)}</code></div>
@@ -350,6 +398,24 @@ async function showLookup() {
   $('#lookup').classList.remove('hidden');
   $('#lookup-btn').innerHTML = `${icon('shield', 'sm')}Verify`;
   $('#lookup-form').onsubmit = (e) => { e.preventDefault(); location.href = '/verify?id=' + encodeURIComponent(new FormData(e.target).get('id').trim()); };
+  $('#search-btn').innerHTML = `${icon('search', 'sm')}Search`;
+  $('#search-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $('#search-q').value.trim();
+    const out = $('#search-results');
+    if (q.length < 2) { out.innerHTML = '<p class="small muted">Type at least 2 characters.</p>'; return; }
+    out.innerHTML = '<p class="small muted"><span class="spinner" style="width:12px;height:12px"></span> Searching the Registry…</p>';
+    try {
+      const r = await api('/api/search?q=' + encodeURIComponent(q));
+      if (!r.results.length) { out.innerHTML = `<p class="small muted">No record in the Registry contains "${esc(q)}".</p>`; return; }
+      out.innerHTML = `<div class="eyebrow" style="margin:8px 0">${r.results.length} record${r.results.length === 1 ? '' : 's'} (${r.matchedVersions} matching version${r.matchedVersions === 1 ? '' : 's'})${r.truncated ? ', first 50 shown' : ''}</div>
+        <ul class="plist">${r.results.map((x) => `<li><a class="btn" style="width:100%;justify-content:space-between;padding:12px 14px;flex-wrap:wrap" href="/verify?id=${encodeURIComponent(x.id)}">
+          <span class="inline">${icon(x.type === 'ProductPassport' ? 'box' : 'note', 'sm')}${esc(x.name || x.type || 'Token Asset Record')}${x.issuedHere ? '' : ' <span class="badge outline">other issuer</span>'}</span>
+          <span class="inline">${x.status ? statusBadge(x.status) : ''}<span class="muted small">matched in v${x.matchedVersions.join(', v')} · latest v${x.version}</span>${icon('arrow', 'sm')}</span></a></li>`).join('')}</ul>`;
+    } catch (err) {
+      out.innerHTML = `<div class="notice err">${icon('alert')}<div>${esc(friendly(err))}</div></div>`;
+    }
+  };
   try {
     const list = await api('/api/passports');
     if (list.length) {

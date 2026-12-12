@@ -21,7 +21,9 @@ async function serverBackend() {
     return null;
   }
   const call = async (path, body) => {
-    const r = await fetch(SERVER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    // The server's write endpoints need the console login; scripts send it as HTTP Basic auth.
+    const basic = Buffer.from(`${process.env.CONSOLE_USER || 'manufacturer'}:${process.env.CONSOLE_PASSWORD || ''}`).toString('base64');
+    const r = await fetch(SERVER + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Basic ${basic}` }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
     return j.tar;

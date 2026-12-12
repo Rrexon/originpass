@@ -22,7 +22,11 @@ const name = (n) => path.join(outDir, `${prefix ? prefix + '-' : ''}${n}.png`);
   const vurl = (id) => `${BASE}/verify?id=${encodeURIComponent(id)}`;
 
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: width < 600 ? 2 : 1 });
+  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: width < 600 ? 2 : 1 });
+  // Console pages need the manufacturer login (credentials from .env)
+  const login = await context.request.post(`${BASE}/api/login`, { data: { user: process.env.CONSOLE_USER || 'manufacturer', password: process.env.CONSOLE_PASSWORD || '' } });
+  if (!login.ok()) throw new Error('Console login failed: check CONSOLE_USER / CONSOLE_PASSWORD in .env');
+  const page = await context.newPage();
   const shot = async (n, full = true) => { await page.screenshot({ path: name(n), fullPage: full }); console.log('  ' + name(n)); };
   const settle = async (sel) => { if (sel) await page.waitForSelector(sel, { timeout: 20000 }); await page.waitForTimeout(400); };
 

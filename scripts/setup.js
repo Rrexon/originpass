@@ -14,6 +14,29 @@ if (!fs.existsSync(envPath)) {
   console.log('Created .env from .env.example');
 }
 let env = fs.readFileSync(envPath, 'utf8');
+
+// Console login: a random password, generated once, kept only in the git-ignored .env.
+const setVar = (name, value) => {
+  env = new RegExp(`^${name}=.*$`, 'm').test(env) ? env.replace(new RegExp(`^${name}=.*$`, 'm'), `${name}=${value}`) : env.replace(/\n*$/, `\n${name}=${value}\n`);
+  fs.writeFileSync(envPath, env);
+};
+const getVar = (name) => ((new RegExp(`^${name}=(.*)$`, 'm').exec(env) || [])[1] || '').trim();
+if (!getVar('CONSOLE_USER')) setVar('CONSOLE_USER', 'manufacturer');
+if (getVar('CONSOLE_PASSWORD').length < 8) {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const pick = (n) => Array.from(require('crypto').randomBytes(n), (b) => alphabet[b % alphabet.length]).join('');
+  setVar('CONSOLE_PASSWORD', `${pick(4)}-${pick(4)}-${pick(4)}`);
+  console.log('Generated a console login password: see CONSOLE_USER / CONSOLE_PASSWORD in .env');
+}
+
+// Manufacturer signing key (issuer of the passports). Separate from the Registry's wallet; never committed.
+if (!/^0x[0-9a-fA-F]{64}$/.test(getVar('ISSUER_PRIVATE_KEY'))) {
+  const { Wallet } = require('ethers');
+  const w = Wallet.createRandom();
+  setVar('ISSUER_PRIVATE_KEY', w.privateKey);
+  console.log(`Generated a manufacturer signing key in .env (ISSUER_PRIVATE_KEY). Its public address: ${w.address}`);
+}
+
 const current = /^REGISTRY_PRIVATE_KEY=(.*)$/m.exec(env);
 if (current && /^0x[0-9a-fA-F]{64}$/.test(current[1].trim())) {
   console.log('.env already has REGISTRY_PRIVATE_KEY. Nothing to do. Next: docker compose up -d');

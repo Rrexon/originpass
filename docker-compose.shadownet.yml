@@ -1,0 +1,21 @@
+# OPTIONAL, off by default: a second Registry instance that writes to the public Etherlink Shadownet testnet
+# (chain id 127823) instead of the local Anvil chain. It runs next to the local demo stack on port 8081 and keeps
+# its own data volume, so the local demo is not affected. See README, "Optional: Etherlink Shadownet testnet".
+#
+#   npm run shadownet -- key        # once: new wallet in .env (SHADOWNET_PRIVATE_KEY), prints only its address
+#   (fund that address at https://shadownet.faucet.etherlink.com)
+#   docker compose -f docker-compose.yml -f docker-compose.shadownet.yml up -d registry-api
+#   npm run shadownet               # OriginPass on http://localhost:3001 against this Registry
+#
+# Use a NEW wallet with test funds only. The key lives in the git-ignored .env, never in this file.
+name: originpass-shadownet
+services:
+  registry-api:
+    depends_on: !reset []
+    ports: !override
+      - "8081:8080"
+    environment:
+      DCAP__PrivateKey: ${SHADOWNET_PRIVATE_KEY:?Run "npm run shadownet -- key" first (creates SHADOWNET_PRIVATE_KEY in .env)}
+      DCAP__BlockchainUrl: https://node.shadownet.etherlink.com
+      DCAP__BlockchainId: 127823
+      DCAP__UriPrefix: http://localhost:8081/api/v1/TAR/

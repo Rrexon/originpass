@@ -21,6 +21,11 @@
         <label class="field" style="flex:1 1 420px;margin:0"><span>Passport (TAR) id</span><input name="id" placeholder="urn:tar:eip155.31337:0x…" required></label>
         <button class="btn primary" style="flex:0 0 auto" id="lookup-btn"></button>
       </form>
+      <form id="search-form" class="row" style="align-items:flex-end;margin-top:20px" role="search">
+        <label class="field" style="flex:1 1 420px;margin:0"><span>…or search the Registry</span><input name="q" id="search-q" placeholder="Product name, batch, serial, manufacturer, certificate number…" minlength="2" maxlength="100"><span class="hint">Searches the text of every record in the Compellio Registry (<code class="mono">POST /api/v1/TAR/find</code>).</span></label>
+        <button class="btn" style="flex:0 0 auto;margin-bottom:22px" id="search-btn"></button>
+      </form>
+      <div id="search-results" aria-live="polite"></div>
       <div id="lookup-list" style="margin-top:24px"></div>
     </div>
 
@@ -38,6 +43,7 @@
             <h1 id="h-name" style="margin-top:4px"></h1>
             <div class="muted" id="h-maker" style="margin-top:2px"></div>
             <div class="meta" id="h-meta"></div>
+            <div id="issuer" class="issuer" aria-live="polite"></div>
           </div>
           <div class="facts" id="h-stats"></div>
         </div>

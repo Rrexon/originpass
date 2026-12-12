@@ -9,6 +9,7 @@ const store = require('../lib/store');
 const chain = require('../lib/chain');
 const { STATUSES, EVENT_TYPES } = require('../lib/passport');
 const { jcsHash } = require('../lib/jcs');
+const { createAuth } = require('../lib/auth');
 
 const PORT = Number(process.env.PORT || 3000);
 const REGISTRY_URL = process.env.REGISTRY_URL || 'http://localhost:8080/api/v1/TAR';
@@ -17,11 +18,22 @@ const EXPLORER_URL = (process.env.EXPLORER_URL || 'http://localhost:5100').repla
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
 
 const svc = new OriginPassService({ registryUrl: REGISTRY_URL });
+const auth = createAuth({ secure: PUBLIC_BASE_URL.startsWith('https://') });
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 
 const PUB = path.join(__dirname, '..', 'public');
-app.get('/', (req, res) => res.sendFile(path.join(PUB, 'manufacturer.html')));
+// Manufacturer console: login required. Public pages (verify, print, demo) stay open.
+app.get('/', auth.requirePage, (req, res) => res.sendFile(path.join(PUB, 'manufacturer.html')));
+app.get(['/manufacturer', '/manufacturer.html'], (req, res) => res.redirect('/'));
+app.get('/login', (req, res) => res.sendFile(path.join(PUB, 'login.html')));
+app.post('/api/login', auth.login);
+app.post('/api/logout', auth.logout);
+app.get('/api/me', (req, res) => {
+  const id = auth.identity(req);
+  if (!id) return res.json({ signedIn: false, loginConfigured: auth.enabled });
+  res.json({ signedIn: true, user: id.user, role: id.role });
+});
 app.get('/verify', (req, res) => res.sendFile(path.join(PUB, 'verify.html')));
 app.get('/print', (req, res) => res.sendFile(path.join(PUB, 'print.html')));
 // Demo helper: jump to the public page of the passport with the most versions (the seeded walnut table).
@@ -37,6 +49,10 @@ app.use('/fonts/mono', express.static(path.join(NM, '@fontsource-variable', 'jet
 app.get('/vendor/canonicalize.js', (req, res) =>
   res.type('application/javascript').sendFile(path.join(__dirname, '..', 'node_modules', 'canonicalize', 'lib', 'canonicalize.js'))
 );
+// ethers browser build: used by the verify page to check the manufacturer's signature (secp256k1 recovery)
+app.get('/vendor/ethers.js', (req, res) =>
+  res.type('application/javascript').sendFile(path.join(__dirname, '..', 'node_modules', 'ethers', 'dist', 'ethers.min.js'), { maxAge: '7d' })
+);
 app.use(express.static(PUB, { extensions: ['html'] }));
 
 const wrap = (fn) => (req, res) =>
@@ -49,7 +65,7 @@ const wrap = (fn) => (req, res) =>
 const verifyUrl = (id) => `${PUBLIC_BASE_URL}/verify?id=${encodeURIComponent(id)}`;
 
 app.get('/api/config', (req, res) =>
-  res.json({ publicBaseUrl: PUBLIC_BASE_URL, explorerUrl: EXPLORER_URL, registryUrl: REGISTRY_URL, chainRpcUrl: CHAIN_RPC_URL, statuses: STATUSES, eventTypes: EVENT_TYPES, profile: store.getProfile() })
+  res.json({ publicBaseUrl: PUBLIC_BASE_URL, explorerUrl: EXPLORER_URL, registryUrl: REGISTRY_URL, chainRpcUrl: CHAIN_RPC_URL, statuses: STATUSES, eventTypes: EVENT_TYPES, profile: store.getProfile(), issuerAddress: svc.issuerAddress })
 );
 
 app.get('/api/health', wrap(async (req, res) => {
@@ -63,14 +79,14 @@ app.get('/api/health', wrap(async (req, res) => {
 }));
 
 // Example input for the "Fill example" button (fictional demo data, same source as the seed script).
-app.get('/api/demo-input', (req, res) => res.json(require('../lib/demo-data').demoInput()));
+app.get('/api/demo-input', auth.requireApi, (req, res) => res.json(require('../lib/demo-data').demoInput()));
 
 // ---- Passports (manufacturer) ----
 app.get('/api/passports', (req, res) => res.json(store.listPassports().map((p) => ({ ...p, verifyUrl: verifyUrl(p.id) }))));
 
 // Dashboard numbers. "verified" is a server-side re-check of every version: SHA-256(JCS(data)) from the Registry
 // compared with getChecksum() read from each passport's contract. (The public page repeats this check in the browser.)
-app.get('/api/stats', wrap(async (req, res) => {
+app.get('/api/stats', auth.requireApi, wrap(async (req, res) => {
   const items = store.listPassports();
   const out = { passports: items.length, versions: 0, verifiedVersions: 0, mismatches: 0, unreachable: 0, perPassport: {} };
   for (const p of items) {
@@ -96,7 +112,7 @@ app.get('/api/stats', wrap(async (req, res) => {
   res.json(out);
 }));
 
-app.post('/api/passports', wrap(async (req, res) => {
+app.post('/api/passports', auth.requireApi, wrap(async (req, res) => {
   const tar = await svc.createPassport(req.body || {});
   res.status(201).json({ tar, verifyUrl: verifyUrl(tar.id) });
 }));
@@ -111,9 +127,31 @@ app.get('/api/passports/:id/versions/:n', wrap(async (req, res) => {
   res.json(await svc.registry.getVersion(req.params.id, n));
 }));
 
-app.post('/api/passports/:id/events', wrap(async (req, res) => {
+app.post('/api/passports/:id/events', auth.requireApi, wrap(async (req, res) => {
   const tar = await svc.addEvent(req.params.id, req.body || {});
   res.status(201).json({ tar, verifyUrl: verifyUrl(tar.id) });
+}));
+
+// Search across all records in the Registry (POST /api/v1/TAR/find), grouped per passport. Public, like the records.
+app.get('/api/search', wrap(async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2 || q.length > 100) return res.status(400).json({ error: 'Search text must be 2 to 100 characters.' });
+  const versions = await svc.registry.find(q);
+  const local = new Set(store.listPassports().map((p) => p.id));
+  const byId = new Map();
+  for (const v of versions) {
+    const cur = byId.get(v.id) || { id: v.id, matchedVersions: [] };
+    cur.matchedVersions.push(v.version);
+    if (!cur.version || v.version > cur.version) {
+      const d = v.data || {};
+      Object.assign(cur, { version: v.version, type: d['@type'] || null, name: (d.product && d.product.name) || d['schema:title'] || null,
+        passportId: d.passportId || null, status: d.status || null, manufacturer: (d.manufacturer && d.manufacturer.name) || null });
+    }
+    byId.set(v.id, cur);
+  }
+  const results = [...byId.values()].map((r) => ({ ...r, matchedVersions: r.matchedVersions.sort((a, b) => a - b), issuedHere: local.has(r.id) }))
+    .sort((a, b) => (b.issuedHere - a.issuedHere) || String(a.name).localeCompare(String(b.name)));
+  res.json({ query: q, matchedVersions: versions.length, results: results.slice(0, 50), truncated: results.length > 50 });
 }));
 
 // ---- QR code (SVG) for the public verify URL of a passport ----
@@ -143,6 +181,7 @@ app.listen(PORT, () => {
   console.log(`  Public verify page: ${PUBLIC_BASE_URL}/verify?id=<TAR id>`);
   console.log(`  Registry API:       ${REGISTRY_URL}`);
   console.log(`  Chain RPC:          ${CHAIN_RPC_URL}`);
+  console.log(auth.enabled ? `  Console login:      user "${process.env.CONSOLE_USER || 'manufacturer'}", password in .env (CONSOLE_PASSWORD)` : '  [warn] Console login not configured: run "npm run setup", then restart');
   svc.ensureProfile()
     .then((p) => console.log(`  Passport profile:   ${p.id}`))
     .catch((e) => console.warn(`  [warn] could not register ProductPassport profile yet: ${e.message}`));

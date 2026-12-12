@@ -3,6 +3,7 @@ node_modules/
 # local runtime state (list of created passports, profile TAR id) - recreated by npm run seed
 data/*.json
 data/*.tmp
+data/shadownet/
 *.log
 .DS_Store
 Thumbs.db

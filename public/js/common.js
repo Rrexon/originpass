@@ -1,3 +1,4 @@
+import { initI18n, langSwitchHtml, bindLangSwitch, locale } from './i18n.js';
 // Shared helpers for every OriginPass page: DOM helpers, icons, header, toasts, formatting.
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -40,6 +41,9 @@ const P = {
   database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.7-4 3-9 3s-9-1.3-9-3M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/>',
   arrow: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
   qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4z"/>',
 };
 export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -58,11 +62,30 @@ export function renderHeader(active, { health = false } = {}) {
         ${link('/demo', 'demo', 'Demo passport', 'play')}
       </nav>
       <span class="spacer"></span>
+      ${langSwitchHtml()}
+      <div class="who" id="who"></div>
       ${health ? `<div class="health" aria-live="polite">
         <span class="pill" id="health-registry" title="Compellio Registry API"><span class="dot"></span><span class="lbl">Registry</span></span>
         <span class="pill" id="health-chain" title="Blockchain RPC"><span class="dot"></span><span class="lbl">Chain</span></span>
       </div>` : ''}
     </div>`;
+  bindLangSwitch(el);
+  renderWho(active);
+}
+
+/** Signed-in role (or "Public view") in the header, with Log out. */
+async function renderWho(active) {
+  const el = document.getElementById('who');
+  if (!el) return;
+  try {
+    const me = await api('/api/me');
+    if (!me.signedIn) throw new Error('signed out');
+    el.innerHTML = `<span class="pill role" title="Signed in to the manufacturer console">${icon('user', 'sm')}<span class="lbl">${esc(me.user)} · Manufacturer</span></span>
+      <button type="button" class="btn ghost sm logout" id="btn-logout" title="Log out">${icon('logout', 'sm')}<span class="lbl">Log out</span></button>`;
+    document.getElementById('btn-logout').onclick = async () => { await api('/api/logout', { method: 'POST', body: {} }); location.href = '/verify'; };
+  } catch {
+    el.innerHTML = active === 'console' ? '' : `<span class="pill role public" title="No login needed to verify a passport">${icon('globe', 'sm')}<span class="lbl">Public view</span></span>`;
+  }
 }
 
 export async function api(path, opts = {}) {
@@ -129,13 +152,13 @@ export const fmtDate = (s) => {
   if (!s) return '—';
   const d = new Date(s);
   if (isNaN(d)) return esc(s);
-  return d.toLocaleString('en-GB', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(locale(), { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 export const fmtDay = (s) => {
   if (!s) return '—';
   const d = new Date(s);
   if (isNaN(d)) return esc(s);
-  return d.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: '2-digit' });
+  return d.toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: '2-digit' });
 };
 export const short = (h, n = 10) => (h && h.length > 2 * n + 2 ? `${h.slice(0, n + 2)}…${h.slice(-n)}` : h || '');
 
@@ -181,3 +204,6 @@ export async function pollHealth() {
     return { registry: false, chain: false, server: false };
   }
 }
+
+// Albanian interface translation (no-op in English)
+initI18n();

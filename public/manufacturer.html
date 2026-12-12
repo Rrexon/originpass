@@ -40,6 +40,12 @@
           <h2>Passports</h2>
           <span class="badge" id="count-badge">0</span>
         </div>
+        <div class="list-tools" role="search">
+          <label class="sr-only" for="plist-q">Search passports</label>
+          <input id="plist-q" type="search" placeholder="Search name, batch, serial, id…" autocomplete="off">
+          <label class="sr-only" for="plist-status">Filter by status</label>
+          <select id="plist-status"><option value="">All statuses</option></select>
+        </div>
         <ul class="plist" id="plist"></ul>
         <div class="empty small hidden" id="plist-empty">No passports yet.</div>
       </aside>

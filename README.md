@@ -8,7 +8,8 @@ lets a manufacturer issue a passport for each product (origin, materials and tim
 carbon footprint, repair and recycling instructions) and record its life: certified, shipped, repaired, recycled.
 Each passport and each update is a **Token Asset Record** on the **Compellio Registry API**, anchored by a checksum
 in its own smart contract. A buyer, regulator or recycler scans the QR code on the product, sees the data that
-matters to them, and **their own browser checks every version against the blockchain**.
+matters to them, and **their own browser checks every version against the blockchain**. Every version is also
+**signed with the manufacturer's own key**, so the page shows who issued it. The interface is in English and Albanian.
 
 Proof of concept for the **BlockJump Open Innovation Challenge 2: Digital Product Passports**.
 All companies, permits and certificate numbers in the demo data are fictional and marked "(demo)".
@@ -40,13 +41,18 @@ npm run demo
 registers three demo passports (only the first time), and starts the app. The first run downloads about 1 GB of
 Docker images. Then open **http://localhost:3000**.
 
+**Signing in:** the manufacturer console needs a login; the public pages don't. `npm run setup` creates the user
+`manufacturer` with a random password and writes both to `.env` (`CONSOLE_USER`, `CONSOLE_PASSWORD`). Open `.env`
+to read the password, or set your own there and restart the server.
+
 ### Step by step (what `npm run demo` does)
 
 ```bash
 npm install            # 1. dependencies
 
-npm run setup          # 2. creates .env from .env.example (git-ignored), starts the local Anvil chain and copies
-                       #    its test account #0 key from the Anvil startup log into .env. No key is in the repo.
+npm run setup          # 2. creates .env from .env.example (git-ignored): console login (CONSOLE_USER/PASSWORD),
+                       #    a new manufacturer signing key (ISSUER_PRIVATE_KEY), and the local Anvil chain's
+                       #    test account #0 key for the Registry (read from the Anvil startup log). No key is in the repo.
 
 docker compose up -d   # 3. Compellio Registry API (:8080) + local test chain (:8545) + block explorer (:5100).
                        #    Ready when http://localhost:8080/swagger opens.
@@ -84,19 +90,21 @@ composition not 100 %, missing legality documents), lifecycle events and the one
 
 ## Two-minute demo
 
-1. **Console** (`/`): the header shows passports, versions and how many are verified on-chain. Click
+1. **Console** (`/`): sign in (user and password are in `.env`). The dashboard shows passports, versions and how many are verified on-chain. Click
    **New passport → Fill example → Register passport on the Registry**. A progress dialog runs for about 5 s (the
    Registry deploys one smart contract per passport); then the TAR id, checksum and QR code appear.
 2. **Record a lifecycle event**: choose *Shipped*, enter a destination, **Add event as new version**. Version 2 appears
    at the top of the passport history.
 3. **Public page** (*Public page* button, or **Demo passport** in the header): the green **Verified on-chain · N of N
-   versions** banner. Switch **Buyer / Regulator / Recycler**. The *Sharr Oak Lounge Chair* shows **10 of 11** on the
+   versions** banner and, under the product name, **Issued by 0x…, signature valid**. Switch **Buyer / Regulator / Recycler**. The *Sharr Oak Lounge Chair* shows **10 of 11** on the
    Regulator tab because its flammability certificate has expired.
 4. **How was this verified?** and the **passport history**: every version has its own check; *Technical proof* shows the
    hash computed in the browser next to the checksum read from the contract with `eth_call getChecksum(n)`.
 5. **Tamper test**: **Simulate tampering** (or change `"kgCO2e": 38.5` to `28.5` by hand). It turns red and shows
    `carbonFootprint.kgCO2e 38.5 → 28.5` with both fingerprints. **Change formatting only** stays green; **Reset**
-   turns it green again.
+   turns it green again. The tampered copy also fails the manufacturer's signature check.
+6. Optional: **EN | SQ** in the header switches the interface to Albanian; **Search the Registry** on `/verify` finds
+   passports by any text in them (for example a certificate number).
 
 ---
 
@@ -144,6 +152,36 @@ on the same contract. Earlier versions stay readable through `GET /api/v1/TAR/ve
 
 By default the browser reaches the chain through the server's read-only pass-through. Under **Trust settings** a reader
 can enter their own node; the browser then asks it directly, without trusting the OriginPass server.
+
+**Manufacturer signature** (`lib/signing.js`, checked in the browser by `public/js/signature.js`). The checksum on-chain
+proves the content was not changed after registration, but not *who* wrote it: the Registry's wallet registers for
+everyone. So OriginPass signs every version with the manufacturer's own key (`ISSUER_PRIVATE_KEY`, generated by
+`npm run setup`, separate from the Registry wallet) and stores the result in the passport as `proof`:
+
+```
+signedHash = SHA-256( JCS( passport without "proof" ) )
+signature  = EIP-191 personal_sign("OriginPass passport signature\n" + signedHash)
+proof      = { type, issuer: <address>, signedHash, signature }
+```
+
+The proof is part of the record the Registry anchors, so the on-chain check is unchanged (it hashes the whole record,
+proof included). The verify page recomputes `signedHash`, recovers the signer from the signature (ethers, served
+locally at `/vendor/ethers.js`) and shows **Issued by <address>, signature valid**. Limit: the address is not yet
+linked to a legal company (no business-register or DID binding); see [FEATURES.md](FEATURES.md).
+
+**Search.** `GET /api/search?q=` calls the Registry's `POST /api/v1/TAR/find` and groups the matching versions per
+passport. Tested behaviour of DCAP.Web: the filter is a string dictionary, its keys are ignored, each value is matched
+as text inside the stored records (case-insensitive), several values are combined with OR, it returns every matching
+*version*, and 404 when nothing matches. The console's passport list also has a local search and status filter.
+
+**Languages.** `public/js/i18n.js` translates the interface (not the passport data, which is shown exactly as signed)
+into Albanian with a dictionary plus patterns for text that contains values. The choice is kept in the browser
+(`localStorage`), and `?lang=sq` in a link selects it.
+
+**Login.** `lib/auth.js`: one manufacturer account from `.env`, an HttpOnly session cookie (8 h), constant-time
+password comparison, 10 failed attempts per IP per 10 minutes. Scripts can use HTTP Basic auth with the same
+credentials (`npm run seed` does). The console page and the write/dashboard APIs need the login; the verify page,
+printable passport, passport reads, QR codes, search, health and the read-only chain pass-through stay public.
 
 ### Facts confirmed against the real Registry
 
@@ -205,6 +243,11 @@ fields to schema.org and an OriginPass vocabulary). Every passport sets `"@conte
 | GET | `/api/health` | Registry and chain reachability, queue length |
 | GET | `/api/stats` | dashboard numbers: server-side re-check of every version against the chain |
 | GET | `/demo` | redirect to the public page of the passport with the most versions |
+| GET | `/api/search?q=` | search all Registry records (`POST /api/v1/TAR/find`), grouped per passport |
+| POST | `/api/login`, `/api/logout` · GET `/api/me` | console session |
+
+Needs the console login: `GET /` (console page), `POST /api/passports`, `POST /api/passports/:id/events`,
+`GET /api/stats`, `GET /api/demo-input`. Everything else in this table is public.
 
 ---
 
@@ -212,6 +255,7 @@ fields to schema.org and an OriginPass vocabulary). Every passport sets `"@conte
 
 ```
 docker-compose.yml       Registry API (DCAP.Web) + Anvil chain + Otterscan, adapted from compellio/DCAP.Web
+docker-compose.shadownet.yml  optional override: Registry on the Etherlink Shadownet testnet (port 8081)
 .env.example             config template (npm run setup creates .env from it; .env is git-ignored)
 server/index.js          Express server: static front end, REST API, QR codes, read-only chain RPC pass-through
 lib/registry.js          Registry API client + one-at-a-time queue (JCS request bodies)
@@ -221,17 +265,23 @@ lib/passport.js          passport document model and lifecycle events
 lib/service.js           create / update passports, ProductPassport profile TAR
 lib/demo-data.js         fictional demo passports (seed + "Fill example")
 lib/store.js             data/passports.json, data/profile.json
+lib/auth.js              console login (session cookie, Basic auth for scripts, rate limit)
+lib/signing.js           manufacturer signature over each version (sign / verify)
 public/manufacturer.html console          public/js/manufacturer.js
 public/verify.html       public page      public/js/verify.js
 public/print.html        printable A4     public/js/print.js
 public/js/verifier.js    browser-side verification (JCS, SHA-256, eth_call getChecksum)
 public/js/rules.js       regulator checklist, certificate validity, tamper diff (pure functions)
 public/js/common.js      header, icons, toasts, formatting
+public/js/signature.js   browser-side check of the manufacturer signature
+public/js/i18n.js        EN / SQ interface translation
+public/login.html        console sign-in    public/js/login.js
 public/css/app.css       design system
 scripts/demo.js          npm run demo
 scripts/setup.js         npm run setup (creates .env, reads the local Anvil test key)
 scripts/seed.js          npm run seed
 scripts/check-registry.js npm run check
+scripts/shadownet.js     npm run shadownet (optional testnet mode, see below)
 scripts/screenshots.js   Playwright screenshots of every page (dev tool: node scripts/screenshots.js docs/screenshots)
 test/                    npm test (node:test), fixtures/registry-record.json = real Registry response
 docs/                    screenshots, UI audit
@@ -244,6 +294,8 @@ docs/                    screenshots, UI audit
 | Symptom | Fix |
 |---|---|
 | `Docker is not running` / `error during connect` / `open //./pipe/docker_engine` | Start **Docker Desktop** and wait until it shows *Engine running*, then run the command again. |
+| Console asks for a password you don't know | It is `CONSOLE_PASSWORD` in `.env` (user `CONSOLE_USER`, default `manufacturer`). Change it there and restart the server. *Too many failed attempts*: wait 10 minutes or restart the server. |
+| Public page says *registered without a manufacturer signature* | The passport was created before `ISSUER_PRIVATE_KEY` existed. Run `npm run setup` (adds the key), restart, and create new passports or re-seed with `npm run seed -- --fresh`. |
 | `Run npm run setup first` from docker compose | `.env` is missing or `REGISTRY_PRIVATE_KEY` is empty: run `npm run setup` (Docker must be running). |
 | `Contract deployment failed` | The Registry cannot reach the chain, or its wallet has no funds. Check `docker compose ps` (all three services *running*); then `docker compose restart`. After a reset with `docker compose down -v`, re-seed with `npm run seed -- --fresh` (the key in `.env` stays valid). |
 | `Registry API unreachable` / red *Registry* dot | The stack is not up yet or still starting: `docker compose up -d`, wait until http://localhost:8080/swagger opens. |
@@ -273,12 +325,40 @@ WebCrypto, so the page uses its built-in pure-JS SHA-256 (same result; covered b
 
 ---
 
+## Optional: Etherlink Shadownet testnet
+
+Off by default; everything above uses the local chain. `docker-compose.shadownet.yml` starts a **second** Registry
+next to the local one (port 8081, own data volume) that writes to the public **Etherlink Shadownet** testnet. Only
+three Registry values change:
+
+| Setting | Local (default) | Shadownet |
+|---|---|---|
+| `DCAP__BlockchainUrl` | `http://ethereum:8545/` | `https://node.shadownet.etherlink.com` |
+| `DCAP__BlockchainId` | `31337` | `127823` |
+| `DCAP__PrivateKey` | Anvil test account #0 | a **new** wallet with test funds (`SHADOWNET_PRIVATE_KEY` in `.env`) |
+
+```bash
+npm run shadownet -- key   # creates a NEW wallet in .env, prints only its address
+# fund that address with test XTZ: https://shadownet.faucet.etherlink.com
+docker compose -f docker-compose.yml -f docker-compose.shadownet.yml up -d registry-api
+npm run shadownet          # OriginPass on http://localhost:3001 against the Shadownet Registry
+```
+
+Contract links then open https://shadownet.explorer.etherlink.com. Passports created in this mode are listed in
+`data/shadownet/` (git-ignored), apart from the local ones.
+**Status:** the wiring was tested (the server on :3001 reached the Shadownet Registry and chain 127823; with an
+**unfunded** throwaway wallet the Registry answered `Contract deployment failed … enough funds`, as expected). A funded
+run was **not** done, because the faucet needs a person. Network values from the
+[Etherlink network information](https://docs.etherlink.com/get-started/network-information) page; the chain id was
+confirmed with `eth_chainId` on the RPC node.
+
 ## Security notes
 
-* Local test chain only. No private key is stored in the repository: `npm run setup` copies the local Anvil chain's
-  test account #0 (a publicly known development key with funds only on that local chain) into the git-ignored `.env`.
-  Never use it on a live network.
-* The manufacturer console has **no authentication** in this version. See [FEATURES.md](FEATURES.md).
+* Local test chain by default. No private key is stored in the repository. `npm run setup` writes to the git-ignored
+  `.env`: the local Anvil chain's test account #0 (a publicly known development key with funds only on that local
+  chain; never use it on a live network), a new random manufacturer signing key, and a random console password.
+* The manufacturer console needs a login (one account from `.env`). Over plain http on a LAN the cookie and password
+  travel unencrypted; use https (`PUBLIC_BASE_URL=https://…` makes the cookie `Secure`) for anything beyond a demo.
 
 ## License
 

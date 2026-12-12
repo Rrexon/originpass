@@ -2,9 +2,13 @@
 import { $, esc, api, friendly, fmtDay, fmtDate, statusLabel, eventLabel, eventDetail, countryName } from './common.js';
 import { jcs, sha256Hex, parseTarId, onchainChecksum } from './verifier.js';
 import { certState } from './rules.js';
+import { verifySignature } from './signature.js';
+import { langSwitchHtml, bindLangSwitch } from './i18n.js';
 
 const id = new URLSearchParams(location.search).get('id');
 $('#btn-print').onclick = () => window.print();
+$('#btn-print').insertAdjacentHTML('beforebegin', langSwitchHtml());
+bindLangSwitch();
 
 async function main() {
   if (!id) { $('#sheet').innerHTML = '<p>No passport id given. Open this page from the console or the public page.</p>'; return; }
@@ -91,7 +95,9 @@ async function main() {
     const oc = await onchainChecksum('/api/chain', address, latest.version);
     const ok = oc.checksum === computed;
     el.className = 'status-strip ' + (ok ? 'ok' : 'bad');
-    el.innerHTML = `<span>${ok ? '✓' : '✗'}</span><div>${ok ? `Verified on-chain (version ${latest.version} of ${versions.length})` : 'Does NOT match the on-chain checksum'}<small>Checked ${fmtDate(new Date().toISOString())} · SHA-256(JCS) compared with getChecksum(${oc.index}) on contract ${esc(address)}</small></div>`;
+    const g = await verifySignature(d);
+    const sig = !g.signed ? 'Not signed by the manufacturer.' : g.valid ? `Issued by ${esc(g.issuer)}, signature valid.` : `Manufacturer signature NOT valid (${esc(g.reason)}).`;
+    el.innerHTML = `<span>${ok ? '✓' : '✗'}</span><div>${ok ? `Verified on-chain (version ${latest.version} of ${versions.length})` : 'Does NOT match the on-chain checksum'}<small>${sig} Checked ${fmtDate(new Date().toISOString())} · SHA-256(JCS) compared with getChecksum(${oc.index}) on contract ${esc(address)}</small></div>`;
   } catch (e) {
     el.className = 'status-strip bad';
     el.textContent = `Could not verify: ${friendly(e)}`;

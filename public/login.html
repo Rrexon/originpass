@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OriginPass · Manufacturer sign in</title>
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar" id="topbar"></header>
+  <main id="main" class="wrap" style="max-width:460px;padding-top:48px">
+    <form class="card" id="login-form" novalidate>
+      <div class="eyebrow">Manufacturer console</div>
+      <h1 style="margin:4px 0 6px">Sign in</h1>
+      <p class="muted small" style="margin-bottom:20px">Only the manufacturer issues and updates passports. Buyers, regulators and recyclers don't need an account: the public passport page is open to everyone.</p>
+      <label class="field"><span>User name</span><input name="user" autocomplete="username" required value="manufacturer"></label>
+      <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required><span class="hint">Set in <code class="mono">.env</code> (<code class="mono">CONSOLE_PASSWORD</code>) by <code class="mono">npm run setup</code>.</span></label>
+      <div id="login-error" role="alert"></div>
+      <button class="btn primary" type="submit" id="login-btn" style="width:100%;justify-content:center;margin-top:8px">Sign in</button>
+      <p class="small" style="margin-top:16px;text-align:center"><a href="/verify">Verify a passport without signing in →</a></p>
+    </form>
+  </main>
+  <script type="module" src="/js/login.js"></script>
+</body>
+</html>

@@ -184,11 +184,24 @@ function show(view) {
   ['new', 'detail', 'empty'].forEach((v) => $('#view-' + v).classList.toggle('hidden', v !== view));
 }
 
+/** Passports matching the search box and status filter (all words must match, case-insensitive). */
+function filtered() {
+  const words = $('#plist-q').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const status = $('#plist-status').value;
+  return passports.filter((p) => {
+    if (status && p.status !== status) return false;
+    const hay = [p.name, p.batch, p.serial, p.passportId, p.manufacturer, p.status, p.id].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
 function renderList() {
   const ul = $('#plist');
-  $('#count-badge').textContent = passports.length;
-  $('#plist-empty').classList.toggle('hidden', passports.length > 0);
-  ul.innerHTML = passports.map((p) => {
+  const shown = filtered();
+  $('#count-badge').textContent = shown.length === passports.length ? passports.length : `${shown.length} / ${passports.length}`;
+  $('#plist-empty').classList.toggle('hidden', shown.length > 0);
+  $('#plist-empty').textContent = passports.length ? 'No passport matches this search.' : 'No passports yet.';
+  ul.innerHTML = shown.map((p) => {
     const st = stats && stats.perPassport[p.id];
     const chainBadge = !st ? '' : st.ok ? `<span class="badge ok" title="All versions match the on-chain checksums">${icon('check', 'sm')}on-chain</span>` : st.error ? `<span class="badge warn" title="${esc(st.error)}">unreachable</span>` : '<span class="badge bad">mismatch</span>';
     return `<li><button type="button" data-id="${esc(p.id)}" ${p.id === currentId ? 'aria-current="true"' : ''}>
@@ -277,6 +290,7 @@ function renderDetail(id, versions) {
     <dt>Latest version</dt><dd>v${latest.version} of ${versions.length}</dd>
     <dt>Latest checksum</dt><dd>${idLine(String(latest.checksum).toLowerCase(), 'Copy checksum')}</dd>
     <dt>Smart contract</dt><dd><span class="inline"><code class="mono">${esc(short(address, 6))}</code>${config.explorerUrl ? `<a class="small" href="${esc(config.explorerUrl)}/address/${esc(address)}" target="_blank" rel="noopener">explorer ${icon('ext', 'sm')}</a>` : ''}</span></dd>
+    <dt>Signed by</dt><dd>${d.proof ? idLine(d.proof.issuer, 'Copy issuer address') : '<span class="muted">not signed</span>'}</dd>
     <dt>Profile (@context)</dt><dd>${d['@context'] ? idLine(d['@context'], 'Copy profile id') : '—'}</dd>`;
   $('#d-qr').src = `/api/qr/${encodeURIComponent(id)}`;
   $('#d-verify-url').innerHTML = idLine(verifyUrl, 'Copy public link');
@@ -415,6 +429,9 @@ async function init() {
   $$('#ev-seg button').forEach((b) => (b.onclick = () => selectEvent(b.dataset.type)));
 
   config = await api('/api/config');
+  $('#plist-status').innerHTML += config.statuses.map((s) => `<option value="${s}">${esc(statusLabel(s))}</option>`).join('');
+  $('#plist-q').addEventListener('input', renderList);
+  $('#plist-status').addEventListener('change', renderList);
   $('#ev-status').innerHTML = config.statuses.map((s) => `<option value="${s}">${esc(statusLabel(s))}</option>`).join('');
   $('#btn-new').onclick = newPassport;
   $('[data-action=new]').onclick = newPassport;
