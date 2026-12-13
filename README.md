@@ -11,6 +11,17 @@ in its own smart contract. A buyer, regulator or recycler scans the QR code on t
 matters to them, and **their own browser checks every version against the blockchain**. Every version is also
 **signed with the manufacturer's own key**, so the page shows who issued it. The interface is in English and Albanian.
 
+## Public testnet proof
+
+One passport is also registered on the public **Etherlink Shadownet testnet** (chain 127823), with 2 versions
+(manufactured, shipped), verified 2 of 2 on-chain.
+- Contract address: `0x1c488f73f4feefe2ee06d129fc35db0719ac6485`
+- TAR id: `urn:tar:eip155.127823:0x1c488f73f4feefe2ee06d129fc35db0719ac6485`
+- Explorer: https://shadownet.explorer.etherlink.com (paste the contract address into its search box)
+- Screenshots and notes: [submission-assets/shadownet/](submission-assets/shadownet/)
+
+It uses free test tokens and fictional data, no real money.
+
 Proof of concept for the **BlockJump Open Innovation Challenge 2: Digital Product Passports**.
 All companies, permits and certificate numbers in the demo data are fictional and marked "(demo)".
 
